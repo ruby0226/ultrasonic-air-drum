@@ -5,3 +5,6 @@ arduino_secrets.h
 build/
 *.bin
 video/
+
+# 可編輯的報告（會填入組員學號、姓名，不公開）
+docs/report.docx
