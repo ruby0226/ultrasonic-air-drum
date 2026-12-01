@@ -1,0 +1,1762 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演奏工作台 · AirDrum Studio</title>
+<meta name="description" content="用超聲波與鏡頭演奏空氣鼓：WiFi 自動連線、鏡頭動作確認防誤觸、AI 畫面鼓位校正、錄製重放與節奏挑戰與感測測試紀錄。">
+<meta name="theme-color" content="#101315">
+<link rel="stylesheet" href="assets/studio.css">
+<!-- MQTT over WebSocket；載入失敗時網頁其他功能照常運作（可手動輸入板子 IP） -->
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="assets/drums.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳至主要內容</a>
+<aside class="sidebar">
+ <a class="brand" href="index.html" aria-label="AirDrum 演奏工作台"><span class="brand-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></span><span class="brand-name">AirDrum<small>INTERACTIVE STUDIO</small></span></a>
+ <div class="nav-label">WORKSPACE</div>
+ <nav class="nav-links" aria-label="主要導覽"><a href="index.html" aria-current="page" title="演奏工作台"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>演奏工作台</span></a><a href="dashboard.html" data-dashboard-link title="雲端曲庫"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 15l4-5 4 3 5-7"/></svg><span>雲端曲庫</span></a></nav>
+ <div class="sidebar-foot"><strong>讓空氣，成為你的樂器。</strong>超聲波感測 × 鏡頭 AI × 雲端曲庫<br>AMB82-MINI · HC-SR04</div>
+</aside>
+<main id="main" class="app-main">
+ <header class="topbar"><div class="breadcrumb">工作空間 <span>/</span> 演奏工作台</div><div class="topbar-meta"><span>超聲波空氣鼓</span><span class="outline-tag">AIoT PROJECT</span></div></header>
+ <div class="page-heading"><div><p class="eyebrow">MAKE ROOM FOR RHYTHM</p><h1>你的節奏，從空氣開始。</h1><p class="sub">板子插上電就能玩：超聲波決定敲哪顆鼓，鏡頭確認真的有東西在動。</p></div><a class="text-link" href="dashboard.html" data-dashboard-link><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 15l4-5 4 3 5-7"/></svg>開啟雲端曲庫</a></div>
+
+ <section class="panel connection-panel" aria-label="裝置連線">
+  <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M12 19h.01"/></svg><h2>連接你的裝置</h2></div><span class="section-meta">WI-FI ＋ CLOUD DISCOVERY</span></div>
+  <div class="row connection-row">
+   <button id="wifiBtn" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M12 19h.01"/></svg>WiFi 連接</button>
+   <label class="field">板子 IP <input id="ipInput" type="text" placeholder="自動尋找中…" spellcheck="false" autocomplete="off"></label>
+   <select id="boardSel" hidden aria-label="選擇要連接的板子"></select>
+   <button id="usbBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5m6-5v5M7 8h10v4a5 5 0 0 1-10 0zm5 9v4"/></svg>改用 USB</button>
+   <button id="simBtn" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7z"/></svg>滑鼠試奏</button>
+  </div>
+  <div class="connection-status">
+   <div id="status" role="status">正在透過雲端尋找板子… 板子插上電、連上 WiFi 後會自動連線</div>
+   <div id="cloud" class="line">☁️ 雲端連線中…</div>
+   <div id="diag" class="line"></div>
+   <div id="perf" class="line"></div>
+  </div>
+ </section>
+
+ <div class="studio-grid">
+  <div class="performance-column">
+   <section class="panel performance-panel" aria-label="演奏區">
+    <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><h2>演奏現場</h2></div><span id="viewBadge" class="view-badge">感測器視野</span></div>
+    <div id="stage" aria-label="鏡頭畫面與感測區域；開啟滑鼠試奏後可點擊演奏">
+     <img id="cam" alt="板子鏡頭即時畫面" crossorigin="anonymous">
+     <div id="placeholder"><span class="camera-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="13" rx="3"/><path d="m17 10 4-3v12l-4-3"/></svg></span><strong>等候鏡頭畫面</strong><small>連上板子後自動顯示</small></div>
+     <canvas id="overlay" aria-label="六個鼓的距離區域、即時手部位置與鏡頭動作量"></canvas>
+    </div>
+    <div class="performance-readout"><div><div class="readout-label">目前聲音</div><div id="note">準備好你的節奏</div></div><div class="distance-readout"><div class="readout-label">感測距離</div><div id="dist">-- cm</div></div></div>
+    <div class="drum-bank">
+     <div class="bank-heading"><span>輕觸鼓墊，即刻試奏</span><span>鍵盤 1 – 6</span></div>
+     <div class="drum-pads" role="group" aria-label="鼓墊">
+      <button class="drum-pad" data-drum="0" style="--pad:#ff8b87" aria-label="大鼓，快捷鍵 1"><kbd>1</kbd><span>大鼓</span></button>
+      <button class="drum-pad" data-drum="1" style="--pad:#ffc080" aria-label="小鼓，快捷鍵 2"><kbd>2</kbd><span>小鼓</span></button>
+      <button class="drum-pad" data-drum="2" style="--pad:#eedb83" aria-label="腳踏鈸，快捷鍵 3"><kbd>3</kbd><span>腳踏鈸</span></button>
+      <button class="drum-pad" data-drum="3" style="--pad:#9cdbaf" aria-label="高音鼓，快捷鍵 4"><kbd>4</kbd><span>高音鼓</span></button>
+      <button class="drum-pad" data-drum="4" style="--pad:#8fbef2" aria-label="落地鼓，快捷鍵 5"><kbd>5</kbd><span>落地鼓</span></button>
+      <button class="drum-pad" data-drum="5" style="--pad:#cba5ee" aria-label="銅鈸，快捷鍵 6"><kbd>6</kbd><span>銅鈸</span></button>
+     </div>
+    </div>
+   </section>
+   <div class="quickstart"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0l-1 1v1H9v-1z"/></svg><div><strong>三步開始演奏</strong>① 板子插電（行動電源也可以），網頁會透過雲端自動找到它 → ② 點一下鏡頭畫面做「畫面校正」：手掌放在大鼓、銅鈸的位置各停 1 秒 → ③ 看著畫面上的鼓，手往下打就會發聲。<br>打得順手了就按「錄製」，存到雲端後可以重放，或當成節奏遊戲挑戰。</div></div>
+  </div>
+
+  <div class="settings-stack">
+   <section class="panel song-panel" aria-label="錄製與節奏挑戰">
+    <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><h2>錄製與節奏挑戰</h2></div><span class="section-meta">CLOUD SONGS</span></div>
+    <div class="row take-row"><input id="songName" type="text" maxlength="30" placeholder="曲名（選填）" aria-label="曲名"><button id="takeBtn" class="primary">⏺ 錄製</button></div>
+    <a id="takeAudio" class="text-link" hidden>⬇ 下載剛剛的錄音（.webm）</a>
+    <div id="songStatus" class="line" role="status">打一段節奏錄下來，存到雲端後可以重放，或當成節奏遊戲挑戰。</div>
+    <ul id="songList" class="song-list" aria-label="曲庫"></ul>
+    <button id="gameStop" class="quiet-button wide" hidden>⏹ 停止挑戰／重放</button>
+   </section>
+
+   <section class="panel" aria-label="演奏設定">
+    <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><h2>演奏設定</h2></div></div>
+    <div class="setting-label">感測距離範圍</div>
+    <div class="range-fields"><label>近<input id="minCm" type="number" value="5" min="1" max="299" aria-label="最近感測距離">cm</label><span aria-hidden="true">–</span><label>遠<input id="maxCm" type="number" value="45" min="2" max="300" aria-label="最遠感測距離">cm</label></div>
+    <div class="volume-row"><label>音量<input id="vol" type="range" min="0" max="1" step="0.01" value="0.6"></label><output id="volumeValue" for="vol">60%</output></div>
+    <hr class="settings-divider">
+    <div class="calibration-actions"><button id="pauseBtn" class="wide">⏸ 暫停演奏</button></div>
+   </section>
+
+   <section class="panel" aria-label="防誤觸設定">
+    <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/></svg><h2>智慧防誤觸</h2></div></div>
+    <label class="chk"><input id="motionChk" type="checkbox" checked>鏡頭動作確認：超聲波觸發時，鏡頭也要看到東西在動</label>
+    <div class="volume-row"><label>鏡頭靈敏度<input id="motionSens" type="range" min="1" max="10" step="1" value="5"></label><output id="motionSensValue" for="motionSens">5</output></div>
+    <div class="ai-actions"><div class="row"><button id="bgBtn">學習背景 · 3 秒</button><button id="bgClr" class="quiet-button">清除背景</button></div></div>
+    <label class="chk"><input id="confirmChk" type="checkbox" checked>連續 2 次讀值一致才觸發</label>
+    <div class="ai-state"><div id="motionStatus" class="line" role="status"></div><div id="bgStatus" class="line"></div></div>
+    <p class="hint">反射或靜止物體讓超聲波誤觸時，鏡頭看不到動作，就會擋下。手指、手掌、鼓棒都能觸發。畫面左上角的量表超過黃線，代表鏡頭看到動作。</p>
+   </section>
+
+   <section class="panel" aria-label="畫面鼓位">
+    <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="13" r="2"/><circle cx="16" cy="13" r="2"/><path d="M10 13h4"/></svg><h2>畫面鼓位</h2></div><span class="section-meta">AI 手部校正</span></div>
+    <div class="ai-actions"><div class="row"><button id="calibBtn" class="primary">📐 開始校正</button><button id="calibClr" class="quiet-button">清除校正</button></div></div>
+    <div id="calibStatus" class="line" role="status"></div>
+    <p class="hint">跟著鏡頭畫面上的指示做：手掌放在「大鼓」的位置停 1 秒，再放到「銅鈸」的位置停 1 秒。AI 找到手掌在畫面的哪裡、超聲波量到手的距離，6 顆鼓就會畫在畫面中手要打的位置。畫的位置有偏差時，直接在畫面上拖曳大鼓或銅鈸。</p>
+   </section>
+  </div>
+ </div>
+
+ <section class="panel records-panel" aria-label="測試紀錄"><div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8m-8 4h5"/></svg><h2>測試紀錄</h2></div><span class="section-meta">SENSOR LAB</span></div><div class="row"><label>測試條件 <input id="testName" type="text" placeholder="例如：A-書本 10cm"></label><label>實際距離 <input id="testTrue" type="number" placeholder="選填">cm</label><button id="recBtn">開始記錄</button><button id="csvBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg>下載 CSV</button><button id="clrBtn" class="quiet-button">清除</button></div><p id="recInfo" class="hint" role="status">以捲尺確認實際距離，記錄板子傳回的原始讀值。每種條件建議收集 10 秒以上；重新整理網頁會清空紀錄，記得先下載 CSV。</p><div class="table-wrap" tabindex="0" role="region" aria-label="測試資料，可水平捲動"><table><thead><tr><th scope="col">測試條件</th><th scope="col">實際 cm</th><th scope="col">筆數</th><th scope="col">有效率</th><th scope="col">平均 cm</th><th scope="col">標準差</th><th scope="col">最小</th><th scope="col">最大</th><th scope="col">平均誤差</th><th scope="col">敲擊</th><th scope="col">擋下</th><th scope="col">防誤觸設定</th></tr></thead><tbody id="testBody"><tr class="empty-row"><td colspan="12"><span>尚無測試紀錄。連接板子後，即可開始收集感測資料。</span></td></tr></tbody></table></div></section>
+ <footer class="page-footer"><span>AirDrum Studio · 超聲波空氣鼓</span><span>AMB82-MINI ＋ HC-SR04 · 以動作創造聲音</span></footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const setStatus = s => { $('status').textContent = s; };
+const setLine = (id, s) => { $(id).textContent = s; };
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let validRange = { min: 5, max: 45 };
+const rangeMin = () => validRange.min;
+const rangeMax = () => validRange.max;
+const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// 與板子的連線：WiFi（Server-Sent Events）或 USB（Web Serial），兩者傳的是同一種文字格式
+const link = { mode: null, es: null, port: null, ip: null, lastData: -1e9, errors: 0 };
+const boardConnected = () => performance.now() - link.lastData < 3000;
+
+// =====================================================================
+// 聲音（鼓聲在 assets/drums.js，和雲端曲庫共用）
+// =====================================================================
+const synth = new DrumSynth(+$('vol').value);
+let actx = null;
+
+function initAudio() {
+  actx = synth.init();
+}
+// 瀏覽器規定要使用者互動後才能發聲：任何一次點擊或按鍵都會啟用聲音
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, initAudio, { capture: true }));
+
+const flash = DRUMS.map(() => -1e9);
+const DEFAULT_VEL = 0.85;
+
+// 發出鼓聲。t = 這一下真正發生的時間（空氣鼓用超聲波觸發的時間，不含等鏡頭確認的延遲），錄製與挑戰用它計時
+function hit(i, vel = DEFAULT_VEL, t = performance.now()) {
+  initAudio();
+  synth.play(i, vel);
+  setTimeout(() => { if (synth.suspended) setStatus('🔈 點一下網頁任何地方即可開啟聲音（瀏覽器規定）'); }, 300);
+  showHit(i);
+  $('note').textContent = '🥁 ' + DRUMS[i].n + (vel !== DEFAULT_VEL ? `（力度 ${Math.round(vel * 100)}%）` : '');
+  takeNote(i, vel, t);
+  gameHit(i, t);
+}
+
+function showHit(i) {
+  flash[i] = performance.now();
+  const pad = document.querySelector(`[data-drum="${i}"]`);
+  pad.classList.add('is-hit');
+  clearTimeout(pad.hitTimer);
+  pad.hitTimer = setTimeout(() => pad.classList.remove('is-hit'), 180);
+}
+
+// =====================================================================
+// 狀態
+// =====================================================================
+let paused = false;
+let lastCm = -1;
+let armed = true, outCount = 2, pendingCm = null, lastInCm = null, lastTrigT = -1e9;
+let simOn = false, dragging = false, dragEnd = null, camStarted = false;
+
+// 沒有校正時，畫面下方的感測條：左邊 = 感測器 0 cm，往右越來越遠
+const toFrac = cm => cm / (rangeMax() + 5);
+const toCm = f => f * (rangeMax() + 5);
+
+// =====================================================================
+// 畫面鼓位：把 6 顆鼓畫在鏡頭畫面中「手真正要打的位置」
+// 校正 2 個點（大鼓、銅鈸）：每個點都有「超聲波距離 cm」和「鏡頭畫面座標」，
+// 中間 4 顆鼓平均排在兩點的連線上；之後超聲波量到的距離，就能換算成畫面上的位置
+// =====================================================================
+const N_DRUMS = DRUMS.length;
+const MIN_SPAN = 12;   // 大鼓到銅鈸至少相隔 12 cm，每顆鼓才有 2 cm 以上的範圍
+let layout = lsGet('airDrumLayout');   // { a: {cm, x, y}, b: {cm, x, y} }，x、y 是畫面比例 0~1
+const layoutOk = () => !!(layout && layout.a && layout.b &&
+  [layout.a.cm, layout.a.x, layout.a.y, layout.b.cm, layout.b.x, layout.b.y].every(Number.isFinite) &&
+  Math.abs(layout.b.cm - layout.a.cm) >= MIN_SPAN);
+const drumCm = i => layout.a.cm + (layout.b.cm - layout.a.cm) * i / (N_DRUMS - 1);
+const zoneHalf = () => Math.abs(layout.b.cm - layout.a.cm) / (N_DRUMS - 1) / 2;
+
+// 距離 → 鏡頭畫面座標（沿著兩個校正點的連線）
+function cmToImg(cm) {
+  const t = (cm - layout.a.cm) / (layout.b.cm - layout.a.cm);
+  return { x: layout.a.x + (layout.b.x - layout.a.x) * t, y: layout.a.y + (layout.b.y - layout.a.y) * t };
+}
+
+// 感測範圍 = 大鼓到銅鈸，兩端各再多半顆鼓
+function applyLayoutRange() {
+  const h = zoneHalf();
+  validRange = {
+    min: Math.max(1, Math.floor(Math.min(layout.a.cm, layout.b.cm) - h)),
+    max: Math.ceil(Math.max(layout.a.cm, layout.b.cm) + h),
+  };
+  $('minCm').value = validRange.min;
+  $('maxCm').value = validRange.max;
+}
+
+function padIndex(cm) {
+  if (layoutOk()) return clamp(Math.round((cm - layout.a.cm) / (layout.b.cm - layout.a.cm) * (N_DRUMS - 1)), 0, N_DRUMS - 1);
+  const min = rangeMin(), max = rangeMax();
+  return clamp(Math.floor((cm - min) / ((max - min) / N_DRUMS)), 0, N_DRUMS - 1);
+}
+
+// =====================================================================
+// 防誤觸 1：背景學習（記住靜止物體的距離，之後忽略）
+// =====================================================================
+const BG_TOL = 2.5;   // 與背景距離相差 2.5 cm 內視為背景
+let bg = lsGet('airDrumBg') || [];
+let bgLearn = null, bgCountdown = null;
+
+const isBg = cm => bg.some(b => Math.abs(cm - b) <= BG_TOL);
+
+// delay：倒數幾毫秒後才開始（手機遠端觸發時，給使用者時間把手移開）
+function startBg(delay = 0) {
+  if (!boardConnected()) { setLine('bgStatus', '⚠️ 請先連接板子'); return; }
+  clearInterval(bgCountdown);
+  if (delay > 0) {
+    let left = Math.ceil(delay / 1000);
+    setLine('bgStatus', `🧹 ${left} 秒後開始學習背景，請把手移開感測線`);
+    bgCountdown = setInterval(() => {
+      if (--left > 0) { setLine('bgStatus', `🧹 ${left} 秒後開始學習背景，請把手移開感測線`); return; }
+      clearInterval(bgCountdown);
+      startBg(0);
+    }, 1000);
+    return;
+  }
+  bgLearn = { until: Date.now() + 3000, vals: [] };
+  setLine('bgStatus', '🧹 學習中… 請把手移開感測線，保持場景靜止 3 秒');
+}
+
+function finishBg() {
+  const all = bgLearn.vals;
+  bgLearn = null;
+  const vals = all.filter(v => v >= 0 && v <= 400);
+  // 以 1 cm 為一格統計，相鄰 2 cm 內的格子合併成一個物體
+  const bins = new Map();
+  vals.forEach(v => { const k = Math.round(v); bins.set(k, (bins.get(k) || 0) + 1); });
+  const clusters = [];
+  [...bins.keys()].sort((a, b) => a - b).forEach(k => {
+    const c = clusters[clusters.length - 1], n = bins.get(k);
+    if (c && k - c.last <= 2) { c.sum += k * n; c.cnt += n; c.last = k; }
+    else clusters.push({ sum: k * n, cnt: n, last: k });
+  });
+  // 出現比例 ≥ 15% 才算穩定存在的背景物
+  bg = clusters.filter(c => c.cnt >= Math.max(3, all.length * 0.15)).map(c => +(c.sum / c.cnt).toFixed(1));
+  lsSet('airDrumBg', bg);
+  showBg();
+}
+
+function showBg() {
+  if (!bg.length) { setLine('bgStatus', '🧹 背景：沒有需要忽略的靜止物體'); return; }
+  const inR = bg.filter(b => b >= rangeMin() && b <= rangeMax());
+  setLine('bgStatus', `🧹 已忽略 ${bg.length} 個靜止背景：${bg.map(b => b + ' cm').join('、')}` +
+    (inR.length ? `。⚠️ 超聲波只回傳最近的物體，${Math.min(...inR)} cm 以後的鼓會被擋住，建議移開它` : ''));
+}
+
+// =====================================================================
+// 防誤觸 2：鏡頭動作偵測（比對前後兩張畫面有多少像素改變）
+// 反射、靜止物體造成的誤觸 → 鏡頭看不到動作 → 擋下
+// 手指、手掌、鼓棒伸進來 → 一定有動作 → 通過，不需要辨識「是不是手」，也不需要校正
+// =====================================================================
+const MW = 80, MH = 45;   // 縮小成 80×45 再比較，又快又能忽略雜訊
+const mcv = document.createElement('canvas');
+mcv.width = MW; mcv.height = MH;
+const mctx = mcv.getContext('2d', { willReadFrequently: true });
+const motion = { prev: null, hist: [], lastFrame: -1e9, level: 0, err: false, frames: 0, fps: 0, fpsT: performance.now() };
+const motionAlive = () => performance.now() - motion.lastFrame < 1000;
+// 靈敏度 1~10 → 畫面中至少要有多少比例的像素改變（5 ≈ 0.32%，大約一根手指的大小）
+const motionThreshold = () => 0.025 * Math.pow(0.6, +$('motionSens').value - 1);
+const camConfirmActive = () => $('motionChk').checked && camStarted && motionAlive();
+
+function motionTick() {
+  const img = $('cam');
+  if (!camStarted || !img.naturalWidth) return;
+  let data;
+  try {
+    mctx.drawImage(img, 0, 0, MW, MH);
+    data = mctx.getImageData(0, 0, MW, MH).data;
+    motion.err = false;
+  } catch (e) { motion.err = true; return; }   // 跨來源限制：板子要回傳 CORS 標頭
+  const cur = new Uint8Array(MW * MH);
+  for (let i = 0, j = 0; j < cur.length; i += 4, j++) cur[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+  const prev = motion.prev;
+  const t = performance.now();
+  if (prev) {
+    let changed = 0, same = true;
+    for (let j = 0; j < cur.length; j++) {
+      const dd = Math.abs(cur[j] - prev[j]);
+      if (dd) same = false;
+      if (dd > 24) changed++;
+    }
+    if (same) return;   // 還是同一張畫面（串流還沒送來下一張）
+    motion.level = changed / cur.length;
+    motion.hist.push({ t, ratio: motion.level });
+    while (motion.hist.length && t - motion.hist[0].t > 1500) motion.hist.shift();
+  }
+  motion.prev = cur;
+  motion.lastFrame = t;
+  motion.frames++;
+  checkPendingHit();
+}
+setInterval(motionTick, 40);
+
+// 最近 win 毫秒內，鏡頭是否看到超過門檻的動作
+function motionRecent(win) {
+  const now = performance.now(), thr = motionThreshold();
+  return motion.hist.some(h => now - h.t <= win && h.ratio >= thr);
+}
+
+// 力度：最近 0.3 秒的動作幅度（整隻手用力揮 → 大聲；手指輕點 → 小聲）
+function motionVel() {
+  if (!motionAlive()) return DEFAULT_VEL;
+  const now = performance.now();
+  const peak = Math.max(0, ...motion.hist.filter(h => now - h.t <= 300).map(h => h.ratio));
+  return clamp(0.45 + 0.55 * peak / 0.06, 0.45, 1);
+}
+
+function updateMotionStatus() {
+  if (!$('motionChk').checked) { setLine('motionStatus', `📷 鏡頭動作確認已關閉：只靠超聲波判斷（已擋下 ${rejectCount} 次）`); return; }
+  if (motion.err) { setLine('motionStatus', '⚠️ 瀏覽器不允許讀取鏡頭畫面（跨來源限制），請確認板子是最新版程式'); return; }
+  if (!camStarted || !motionAlive()) { setLine('motionStatus', '📷 等待鏡頭畫面…沒有畫面時暫時只靠超聲波判斷'); return; }
+  setLine('motionStatus', `📷 鏡頭動作確認中｜目前動作 ${(motion.level * 100).toFixed(1)}%（門檻 ${(motionThreshold() * 100).toFixed(2)}%）｜已擋下 ${rejectCount} 次誤觸`);
+}
+setInterval(updateMotionStatus, 250);
+
+// =====================================================================
+// 觸發判斷：連續確認 → 鏡頭動作確認 → 發聲
+// =====================================================================
+const REARM_JUMP = 6;   // 距離突然變近 6 cm 以上 = 有新的東西伸進來
+let rejectCount = 0, rejectFlash = -1e9, rejectCm = 0;
+let pendingHit = null;   // 等待鏡頭確認中的敲擊
+
+function classify(cm) {
+  if (!(cm >= rangeMin() && cm <= rangeMax())) return 'out';
+  if (isBg(cm)) return 'bg';
+  return 'in';
+}
+
+// real = 板子傳來的真實讀值（滑鼠模擬時為 false，不做確認）
+function process(cm, real = true) {
+  lastCm = cm;
+  const st = classify(cm);
+  $('dist').textContent = cm < 0 ? '超出範圍' : cm.toFixed(1) + ' cm' + (st === 'bg' ? '（背景）' : '');
+
+  if (st !== 'in') {
+    pendingCm = null;
+    lastInCm = null;
+    // 連續 2 次沒偵測到手才算「抬起來」，避免雜訊造成連敲
+    if (++outCount >= 2) armed = true;
+    return;
+  }
+  outCount = 0;
+  // 手從反射物或其他物體「前面」伸進來：距離突然變近 → 不必先離開感測線，也算新的一下
+  if (!armed && lastInCm !== null && cm < lastInCm - REARM_JUMP && performance.now() - lastTrigT > 200) armed = true;
+  lastInCm = cm;
+  if (!armed || paused || pendingHit) return;
+  if (real && $('confirmChk').checked) {
+    // 第 1 次讀到先記下，第 2 次讀值相差 4 cm 內才算真的有東西
+    if (pendingCm === null || Math.abs(cm - pendingCm) > 4) { pendingCm = cm; return; }
+  }
+  pendingCm = null;
+  armed = false;
+  tryHit(padIndex(cm), cm, real);
+}
+
+function tryHit(i, cm, real) {
+  lastTrigT = performance.now();
+  if (!real || !camConfirmActive() || motionRecent(700)) { doHit(i, cm, real, lastTrigT); return; }
+  // 鏡頭畫面經過 WiFi 會比超聲波慢一點：最多再等 0.25 秒，看鏡頭會不會看到動作
+  pendingHit = { i, cm, t: lastTrigT, until: lastTrigT + 250 };
+}
+
+function checkPendingHit() {
+  if (!pendingHit) return;
+  const p = pendingHit;
+  if (motionRecent(700)) { pendingHit = null; doHit(p.i, p.cm, true, p.t); }
+  else if (performance.now() > p.until) { pendingHit = null; reject(p.i, p.cm); }
+}
+setInterval(checkPendingHit, 30);
+
+function doHit(i, cm, real, t) {
+  const vel = real ? motionVel() : DEFAULT_VEL;
+  hit(i, vel, t);
+  if (!real) return;
+  recordEvent('hit', cm);
+  publish('hit', { drum: i, name: DRUMS[i].n, cm: +cm.toFixed(1), vel: +vel.toFixed(2), cam: camConfirmActive() });
+}
+
+function reject(i, cm) {
+  rejectCount++;
+  rejectFlash = performance.now();
+  rejectCm = cm;
+  $('note').textContent = '🚫 鏡頭沒看到動作，已忽略';
+  recordEvent('reject', cm);
+  publish('reject', { cm: +cm.toFixed(1), drum: i, reason: 'no-motion' });
+}
+
+// =====================================================================
+// 效能指標（每秒更新，可寫進報告）＋ 鏡頭斷線自動重連
+// =====================================================================
+const perf = { n: 0, t0: performance.now(), lastT: 0, gaps: [] };
+let lastCamRetry = 0;
+
+function notePerf() {
+  const now = performance.now();
+  if (perf.lastT) perf.gaps.push(now - perf.lastT);
+  perf.lastT = now;
+  perf.n++;
+}
+
+setInterval(() => {
+  const now = performance.now();
+  const hz = perf.n / ((now - perf.t0) / 1000);
+  const g = perf.gaps;
+  perf.n = 0; perf.t0 = now; perf.gaps = [];
+  motion.fps = motion.frames * 1000 / (now - motion.fpsT);
+  motion.frames = 0; motion.fpsT = now;
+
+  // WiFi 模式下鏡頭畫面停住超過 6 秒 → 重新連線
+  if (link.mode === 'wifi' && link.ip && boardConnected() && !motionAlive() && now - lastCamRetry > 6000) {
+    lastCamRetry = now;
+    startCam(`http://${link.ip}/stream?t=${Date.now()}`);
+  }
+
+  if (!boardConnected()) { setLine('perf', ''); return; }
+  const parts = [];
+  if (boardConnected()) {
+    const gAvg = g.length ? avg(g) : 0, gMax = g.length ? Math.max(...g) : 0;
+    parts.push(`📈 超聲波 ${hz.toFixed(1)} 次/秒（間隔平均 ${gAvg.toFixed(0)} ms、最長 ${gMax.toFixed(0)} ms）`);
+    if (actx) {
+      const audioMs = (actx.baseLatency + (actx.outputLatency || 0)) * 1000;
+      parts.push(`音訊延遲 ${audioMs.toFixed(0)} ms`);
+      // 最壞情況：手剛好在量測後進入（等 1 個間隔）＋ 連續確認再等 1 個間隔 ＋ 音訊輸出
+      const worst = gAvg * ($('confirmChk').checked ? 2 : 1) + audioMs;
+      if (gAvg) parts.push(`觸發延遲最壞估計 ≈ ${worst.toFixed(0)} ms`);
+    }
+  }
+  if (camStarted && motionAlive()) parts.push(`鏡頭 ${motion.fps.toFixed(1)} fps`);
+  if (calib.step && calib.ai) parts.push(`AI 手部辨識 ${calib.fps.toFixed(1)} fps`);
+  setLine('perf', parts.join('｜'));
+}, 1000);
+
+// 板子傳來的原始距離
+function handleRaw(v) {
+  notePerf();
+  recordRaw(v);
+  if (bgLearn) {
+    bgLearn.vals.push(v);
+    lastCm = v;
+    $('dist').textContent = v < 0 ? '超出範圍' : v.toFixed(1) + ' cm';
+    if (Date.now() >= bgLearn.until) finishBg();
+    return;
+  }
+  if (calib.step) {   // 校正中只收距離，不發聲
+    calibRaw(v);
+    lastCm = v;
+    $('dist').textContent = v < 0 ? '超出範圍' : v.toFixed(1) + ' cm';
+    return;
+  }
+  process(v);
+}
+
+// =====================================================================
+// 共用動作
+// =====================================================================
+function setVolume(v) {
+  v = clamp(Math.round(v * 100) / 100, 0, 1);
+  $('vol').value = v;
+  synth.setVolume(v);
+  $('volumeValue').textContent = Math.round(v * 100) + '%';
+}
+
+function setPaused(p) {
+  paused = p;
+  pendingHit = null;
+  $('pauseBtn').textContent = p ? '▶ 繼續演奏' : '⏸ 暫停演奏';
+  $('pauseBtn').classList.toggle('active', p);
+  $('note').textContent = p ? '⏸ 已暫停' : '▶ 繼續演奏';
+}
+
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+const fmtDur = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// =====================================================================
+// AI 畫面校正：MediaPipe 在鏡頭畫面找手掌 + 超聲波量手的距離 → 兩個點就知道鼓該畫在畫面哪裡
+// 全程跟著鏡頭畫面上的指示做：手掌放好、停住 1 秒就自動記錄；AI 找不到手時，直接點畫面上手掌的位置也可以
+// =====================================================================
+const AI_VER = '0.10.14';
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const HOLD_MS = 1000;   // 手要停住多久才記錄
+const calib = { step: 0, us: [], hands: [], pts: [], holdSince: 0, ai: null, aiState: 'idle', lastHand: null, lastTs: 0, cm: null, hand: null, tooClose: false, msg: '', msgT: 0, frames: 0, fps: 0, fpsT: 0 };
+const grab = document.createElement('canvas');
+const gctx = grab.getContext('2d');
+
+async function loadHandAI() {
+  if (calib.ai || calib.aiState === 'loading') return;
+  calib.aiState = 'loading';
+  try {
+    const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${AI_VER}/vision_bundle.mjs`);
+    const files = await vision.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${AI_VER}/wasm`);
+    const opts = d => ({ baseOptions: { modelAssetPath: HAND_MODEL, delegate: d }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+    try { calib.ai = await vision.HandLandmarker.createFromOptions(files, opts('GPU')); }
+    catch (e) { calib.ai = await vision.HandLandmarker.createFromOptions(files, opts('CPU')); }
+    calib.aiState = 'ready';
+  } catch (e) {
+    calib.aiState = 'fail';
+  }
+}
+
+function startCalib() {
+  if (calib.step) { cancelCalib('已取消校正'); return; }
+  if (!camStarted) { setLine('calibStatus', '⚠️ 需要鏡頭畫面：請先連接板子'); return; }
+  if (!boardConnected()) { setLine('calibStatus', '⚠️ 需要超聲波讀值：請先連接板子'); return; }
+  stopGame();
+  if (paused) setPaused(false);
+  Object.assign(calib, { step: 1, pts: [], us: [], hands: [], holdSince: 0, lastHand: null, msg: '', fpsT: performance.now(), frames: 0 });
+  loadHandAI();
+  handLoop();
+  $('calibBtn').textContent = '✖ 取消校正';
+  $('calibBtn').classList.add('active');
+  updateCalibStatus();
+}
+
+function cancelCalib(msg) {
+  calib.step = 0;
+  $('calibBtn').textContent = '📐 開始校正';
+  $('calibBtn').classList.remove('active');
+  updateCalibStatus();
+  if (msg) setLine('calibStatus', msg);
+}
+
+function handLoop() {
+  if (!calib.step) return;
+  const img = $('cam');
+  if (calib.ai && camStarted && img.naturalWidth > 0) {
+    try {
+      if (grab.width !== img.naturalWidth || grab.height !== img.naturalHeight) { grab.width = img.naturalWidth; grab.height = img.naturalHeight; }
+      gctx.drawImage(img, 0, 0);
+      let ts = performance.now();
+      if (ts <= calib.lastTs) ts = calib.lastTs + 1;
+      calib.lastTs = ts;
+      const res = calib.ai.detectForVideo(grab, ts);
+      const lm = res.landmarks && res.landmarks[0];
+      const now = performance.now();
+      if (lm) {
+        const P = [0, 5, 9, 13, 17];   // 手腕與四個指根 = 手掌中心
+        const h = { t: now, x: avg(P.map(i => lm[i].x)), y: avg(P.map(i => lm[i].y)), pts: lm };
+        calib.hands.push(h);
+        calib.lastHand = h;
+      }
+      calib.hands = calib.hands.filter(h => now - h.t < 800);
+      calib.frames++;
+    } catch (e) {
+      calib.aiState = 'fail';
+    }
+  }
+  const now = performance.now();
+  if (now - calib.fpsT > 1000) { calib.fps = calib.frames * 1000 / (now - calib.fpsT); calib.frames = 0; calib.fpsT = now; }
+  setTimeout(handLoop, 60);
+}
+
+// 校正中的超聲波讀值（不會發出鼓聲）
+function calibRaw(v) {
+  const now = performance.now();
+  calib.us.push({ t: now, v });
+  calib.us = calib.us.filter(u => now - u.t < 800);
+}
+
+// 超聲波：最近 0.7 秒都量得到、而且變化在 1.5 cm 內 = 手停住了，回傳距離
+function usStable() {
+  const now = performance.now();
+  const r = calib.us.filter(u => now - u.t < 700);
+  if (r.length < 5 || r.some(u => u.v < 2 || u.v > 150)) return null;
+  const vs = r.map(u => u.v);
+  return Math.max(...vs) - Math.min(...vs) <= 1.5 ? median(vs) : null;
+}
+
+// AI：最近 0.7 秒手掌中心都在同一個地方，回傳畫面座標
+function handStable() {
+  const now = performance.now();
+  const h = calib.hands.filter(x => now - x.t < 700);
+  if (h.length < 4) return null;
+  const xs = h.map(p => p.x), ys = h.map(p => p.y);
+  if (Math.max(...xs) - Math.min(...xs) > 0.04 || Math.max(...ys) - Math.min(...ys) > 0.04) return null;
+  return { x: median(xs), y: median(ys) };
+}
+
+function calibTick() {
+  if (!calib.step) return;
+  const cm = usStable(), hand = handStable();
+  calib.cm = cm;
+  calib.hand = hand;
+  calib.tooClose = cm !== null && calib.step === 2 && Math.abs(cm - calib.pts[0].cm) < MIN_SPAN;
+  if (cm !== null && hand && !calib.tooClose) {
+    if (!calib.holdSince) calib.holdSince = performance.now();
+    if (performance.now() - calib.holdSince >= HOLD_MS) capturePoint(cm, hand.x, hand.y);
+  } else {
+    calib.holdSince = 0;
+  }
+}
+setInterval(calibTick, 50);
+
+function capturePoint(cm, x, y) {
+  calib.pts.push({ cm: +cm.toFixed(1), x: clamp(x, 0, 1), y: clamp(y, 0, 1) });
+  calib.holdSince = 0;
+  calib.us = [];
+  calib.hands = [];
+  initAudio();
+  synth.play(calib.pts.length === 1 ? 0 : 5, 0.8);   // 記好的那顆鼓的聲音
+  if (calib.pts.length === 1) { calib.step = 2; updateCalibStatus(); return; }
+  layout = { a: calib.pts[0], b: calib.pts[1] };
+  lsSet('airDrumLayout', layout);
+  applyLayoutRange();
+  armed = false;   // 手還在感測線上，先離開再開始打
+  cancelCalib();
+  setStatus('📐 校正完成！6 顆鼓已經放進鏡頭畫面，看著畫面打就可以了');
+}
+
+// AI 找不到手時：手放在感測線上停住，另一隻手用滑鼠點畫面上手掌的位置
+function calibClick(fx, fy) {
+  const cm = usStable();
+  const say = m => { calib.msg = m; calib.msgT = performance.now(); };
+  if (cm === null) { say('先把手伸進感測線停住，超聲波量到距離後再點'); return; }
+  if (calib.step === 2 && Math.abs(cm - calib.pts[0].cm) < MIN_SPAN) { say(`離大鼓太近（要相隔 ${MIN_SPAN} cm 以上），手再移遠一點`); return; }
+  capturePoint(cm, fx, fy);
+}
+
+function clearLayout() {
+  layout = null;
+  lsSet('airDrumLayout', null);
+  validRange = { min: 5, max: 45 };
+  $('minCm').value = 5;
+  $('maxCm').value = 45;
+  updateCalibStatus();
+}
+
+function updateCalibStatus() {
+  if (calib.step === 1) { setLine('calibStatus', '📐 第 1 步：跟著鏡頭畫面上的指示，把手掌放在「大鼓」的位置，停住 1 秒'); return; }
+  if (calib.step === 2) { setLine('calibStatus', `📐 第 2 步：把手掌移到「銅鈸」的位置（離大鼓 ${MIN_SPAN} cm 以上），停住 1 秒`); return; }
+  if (!layoutOk()) { setLine('calibStatus', '📐 還沒校正：鼓只畫在畫面下方的感測條上。按「開始校正」或直接點鏡頭畫面'); return; }
+  setLine('calibStatus', `✅ 已校正：大鼓 ${layout.a.cm} cm → 銅鈸 ${layout.b.cm} cm（每顆鼓約 ${(zoneHalf() * 2).toFixed(1)} cm）｜位置有偏差時，直接在畫面上拖曳大鼓或銅鈸`);
+}
+
+// =====================================================================
+// 錄製、重放、節奏挑戰
+// 曲子存在雲端（MQTT 保留訊息 airdrum/<id>/songs/<曲子代號>），排行榜在 airdrum/<id>/scores/<曲子代號>
+// 雲端沒連上時先存在這台電腦，連上後自動上傳
+// =====================================================================
+const take = { on: false, t0: 0, notes: [], mr: null, chunks: [], dest: null };
+const songs = new Map();    // id → { id, name, created, dur, notes: [[毫秒, 鼓, 力度], ...] }
+const scores = new Map();   // id → [{ score, acc, rank, combo, at }]（前 5 名）
+const game = { on: false, kind: '', song: null, t0: 0, notes: [], score: 0, combo: 0, maxCombo: 0, cnt: null, pops: [], result: null };
+const LEAD = 1600;          // 音符提前 1.6 秒出現
+const START_DELAY = 3000;   // 倒數 3 秒
+// 判定：誤差在幾毫秒內、得幾分
+const JUDGE = [['PERFECT', 80, 300, '#ffd166'], ['GREAT', 150, 200, '#69db7c'], ['GOOD', 230, 100, '#7c9cff']];
+const validSong = s => s && typeof s.id === 'string' && /^[a-z0-9]{1,16}$/.test(s.id) && typeof s.name === 'string' &&
+  Array.isArray(s.notes) && s.notes.length >= 1 && s.notes.length <= 2000 &&
+  s.notes.every(n => Array.isArray(n) && Number.isFinite(n[0]) && n[0] >= 0 && Number.isInteger(n[1]) && n[1] >= 0 && n[1] < N_DRUMS);
+
+function toggleTake() {
+  if (take.on) { stopTake(); return; }
+  initAudio();
+  stopGame();
+  take.on = true;
+  take.t0 = performance.now();
+  take.notes = [];
+  // 同時把聲音錄成音檔（webm），結束後可以下載
+  take.mr = null;
+  try {
+    if (!take.dest) { take.dest = synth.actx.createMediaStreamDestination(); synth.master.connect(take.dest); }
+    take.chunks = [];
+    take.mr = new MediaRecorder(take.dest.stream);
+    take.mr.ondataavailable = e => { if (e.data.size) take.chunks.push(e.data); };
+    take.mr.start();
+  } catch (e) { take.mr = null; }
+  $('takeBtn').textContent = '⏹ 停止並儲存';
+  $('takeBtn').classList.add('rec');
+  $('takeAudio').hidden = true;
+  setLine('songStatus', '⏺ 錄製中：空氣鼓、鼓墊、鍵盤 1–6 都會錄進去');
+  $('note').textContent = '⏺ 錄製中…開始打吧';
+}
+
+function takeNote(i, vel, t) {
+  if (!take.on) return;
+  take.notes.push([Math.max(0, Math.round(t - take.t0)), i, +vel.toFixed(2)]);
+  if (take.notes.length >= 2000) stopTake();
+}
+
+function stopTake() {
+  take.on = false;
+  $('takeBtn').textContent = '⏺ 錄製';
+  $('takeBtn').classList.remove('rec');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  if (take.mr && take.mr.state !== 'inactive') {
+    const mr = take.mr;
+    mr.onstop = () => {
+      if (!take.chunks.length) return;
+      const a = $('takeAudio');
+      if (a.href) URL.revokeObjectURL(a.href);
+      a.href = URL.createObjectURL(new Blob(take.chunks, { type: mr.mimeType || 'audio/webm' }));
+      a.download = `airdrum_${stamp}.webm`;
+      a.hidden = false;
+    };
+    mr.stop();
+  }
+  if (take.notes.length < 2) { setLine('songStatus', `⚠️ 只錄到 ${take.notes.length} 下，沒有存成曲子`); return; }
+  const first = take.notes[0][0];
+  const notes = take.notes.map(([t, d, v]) => [t - first, d, v]);
+  const now = new Date();
+  const song = {
+    id: Date.now().toString(36),
+    name: ($('songName').value.trim() || `節奏 ${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`).slice(0, 30),
+    created: Date.now(),
+    dur: notes[notes.length - 1][0],
+    notes,
+  };
+  $('songName').value = '';
+  saveSong(song);
+  setLine('songStatus', `✅ 已存「${song.name}」：${notes.length} 下、${fmtDur(song.dur)}` + (cloudReady() ? '，已上傳雲端' : '（雲端還沒連上，先存在這台電腦）'));
+}
+
+const cloudReady = () => !!(cloud.client && cloud.client.connected && cloud.base);
+const saveLocalSongs = () => { lsSet('airDrumSongs', [...songs.values()]); lsSet('airDrumScores', Object.fromEntries(scores)); };
+
+function uploadSong(song) {
+  if (cloudReady()) cloud.client.publish(`${cloud.base}/songs/${song.id}`, JSON.stringify(song), { retain: true, qos: 1 });
+}
+
+function saveSong(song) {
+  songs.set(song.id, song);
+  saveLocalSongs();
+  uploadSong(song);
+  renderSongs();
+}
+
+function deleteSong(id) {
+  const s = songs.get(id);
+  if (!s || !confirm(`刪除「${s.name}」？雲端上的曲子和排行榜也會一起刪除。`)) return;
+  if (game.on && game.song && game.song.id === id) stopGame();
+  songs.delete(id);
+  scores.delete(id);
+  saveLocalSongs();
+  if (cloudReady()) {
+    cloud.client.publish(`${cloud.base}/songs/${id}`, '', { retain: true, qos: 1 });   // 空的保留訊息 = 刪除
+    cloud.client.publish(`${cloud.base}/scores/${id}`, '', { retain: true, qos: 1 });
+  }
+  renderSongs();
+}
+
+function renderSongs() {
+  const ul = $('songList');
+  ul.innerHTML = '';
+  const list = [...songs.values()].sort((a, b) => b.created - a.created);
+  if (!list.length) {
+    const li = document.createElement('li');
+    li.className = 'song-empty';
+    li.textContent = '還沒有曲子。按「錄製」打一段節奏，就會出現在這裡。';
+    ul.appendChild(li);
+  }
+  list.forEach(s => {
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    info.className = 'song-info';
+    const name = document.createElement('strong');
+    name.textContent = s.name;
+    const meta = document.createElement('small');
+    const best = (scores.get(s.id) || [])[0];
+    meta.textContent = `${s.notes.length} 下 · ${fmtDur(s.dur)}` + (best ? ` · 最高 ${best.score} 分（${best.rank}）` : ' · 還沒有人挑戰');
+    info.append(name, meta);
+    const btns = document.createElement('div');
+    btns.className = 'song-btns';
+    [['play', '🎮 挑戰', 'primary'], ['replay', '▶ 重放', ''], ['del', '🗑', 'quiet-button']].forEach(([act, text, cls]) => {
+      const b = document.createElement('button');
+      b.textContent = text;
+      if (cls) b.className = cls;
+      b.dataset.act = act;
+      b.dataset.id = s.id;
+      b.setAttribute('aria-label', `${text}：${s.name}`);
+      btns.appendChild(b);
+    });
+    li.append(info, btns);
+    ul.appendChild(li);
+  });
+  $('gameStop').hidden = !game.on;
+  renderCloud();
+}
+
+function startGame(id, kind) {
+  const s = songs.get(id);
+  if (!s) return;
+  if (take.on) stopTake();
+  if (calib.step) cancelCalib();
+  initAudio();
+  if (paused) setPaused(false);
+  Object.assign(game, {
+    on: true, kind, song: s, t0: performance.now() + START_DELAY,
+    notes: s.notes.map(([t, d, v]) => ({ t, d, v, res: null })),
+    score: 0, combo: 0, maxCombo: 0, cnt: { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 }, pops: [], result: null,
+  });
+  setLine('songStatus', kind === 'play'
+    ? `🎮 挑戰「${s.name}」：音符落到鼓上的瞬間打下去！（Esc 停止）`
+    : `▶ 重放「${s.name}」（Esc 停止）`);
+  renderSongs();
+}
+
+function stopGame() {
+  if (!game.on) return;
+  game.on = false;
+  setLine('songStatus', '⏹ 已停止');
+  renderSongs();
+}
+
+function addPop(d, text, color) {
+  game.pops.push({ d, text, color, t: performance.now() });
+  if (game.pops.length > 20) game.pops.shift();
+}
+
+// 每一下敲擊：找同一顆鼓、時間最接近、還沒判定過的音符
+function gameHit(d, t) {
+  if (!game.on || game.kind !== 'play') return;
+  const st = t - game.t0;
+  let best = null;
+  for (const n of game.notes) {
+    if (n.res || n.d !== d) continue;
+    const e = Math.abs(n.t - st);
+    if (e <= JUDGE[2][1] && (!best || e < best.e)) best = { n, e };
+  }
+  if (!best) return;   // 多打的不扣分
+  const [name, , pts, color] = JUDGE.find(([, w]) => best.e <= w);
+  best.n.res = name;
+  game.cnt[name]++;
+  game.combo++;
+  game.maxCombo = Math.max(game.maxCombo, game.combo);
+  game.score += pts + Math.min(game.combo, 50) * 2;
+  addPop(d, name + (name === 'PERFECT' ? '' : best.n.t > st ? ' 早' : ' 晚'), color);
+}
+
+function gameTick() {
+  if (!game.on) return;
+  const st = performance.now() - game.t0;
+  for (const n of game.notes) {
+    if (n.res) continue;
+    if (game.kind === 'replay') {
+      if (st >= n.t) { n.res = 'AUTO'; synth.play(n.d, n.v || DEFAULT_VEL); showHit(n.d); }
+      continue;
+    }
+    if (st - n.t > JUDGE[2][1]) { n.res = 'MISS'; game.cnt.MISS++; game.combo = 0; addPop(n.d, 'MISS', '#ff6b6b'); }
+  }
+  if (st > game.notes[game.notes.length - 1].t + 900) finishGame();
+}
+setInterval(gameTick, 8);
+
+function finishGame() {
+  game.on = false;
+  const s = game.song;
+  if (game.kind === 'replay') { setLine('songStatus', `▶「${s.name}」重放完畢`); renderSongs(); return; }
+  const c = game.cnt, n = game.notes.length;
+  const acc = (c.PERFECT + c.GREAT * 0.7 + c.GOOD * 0.4) / n;
+  const rank = acc >= 0.95 ? 'S' : acc >= 0.85 ? 'A' : acc >= 0.7 ? 'B' : acc >= 0.5 ? 'C' : 'D';
+  game.result = { score: game.score, acc, rank, combo: game.maxCombo, cnt: { ...c }, t: performance.now() };
+  const entry = { score: game.score, acc: +acc.toFixed(3), rank, combo: game.maxCombo, at: Date.now() };
+  const top = (scores.get(s.id) || []).concat([entry]).sort((a, b) => b.score - a.score).slice(0, 5);
+  scores.set(s.id, top);
+  saveLocalSongs();
+  if (cloudReady()) cloud.client.publish(`${cloud.base}/scores/${s.id}`, JSON.stringify({ id: s.id, top }), { retain: true, qos: 1 });
+  publish('score', { song: s.id, name: s.name, ...entry, perfect: c.PERFECT, great: c.GREAT, good: c.GOOD, miss: c.MISS });
+  const place = top.indexOf(entry) + 1;
+  setLine('songStatus', `🎮「${s.name}」${rank}｜${game.score} 分｜準確率 ${Math.round(acc * 100)}%｜最大連擊 ${game.maxCombo}｜` +
+    `PERFECT ${c.PERFECT}・GREAT ${c.GREAT}・GOOD ${c.GOOD}・MISS ${c.MISS}` + (place ? `｜排行榜第 ${place} 名` : ''));
+  renderSongs();
+}
+
+function loadLocalSongs() {
+  (lsGet('airDrumSongs') || []).forEach(s => { if (validSong(s)) songs.set(s.id, s); });
+  const sc = lsGet('airDrumScores') || {};
+  Object.keys(sc).forEach(id => { if (Array.isArray(sc[id])) scores.set(id, sc[id].slice(0, 5)); });
+  renderSongs();
+}
+
+// =====================================================================
+// 雲端（MQTT over WSS）
+//  1. 自動尋找板子：板子把 IP 發布在 airdrum/<代號>/status，網頁訂閱後自動連線
+//  2. 曲庫：錄好的曲子與排行榜存成保留訊息，任何裝置打開都拿得到（手機也能聽、看排行）
+//  3. 這裡把 hit / reject / score 發布出去，手機即時顯示統計
+// =====================================================================
+const BROKER_WS = 'wss://broker.emqx.io:8084/mqtt';
+const BASE_RE = /^airdrum\/[0-9A-Fa-f]{6}$/;
+const cloud = { client: null, base: null, boardOnline: null, boards: new Map(), seen: new Set() };
+let autoTried = false;
+
+function cloudInit() {
+  if (!window.mqtt) { setLine('cloud', '⚠️ 無法載入 MQTT 函式庫（需要網路）：請手動輸入板子 IP，或改用 USB'); return; }
+  cloud.client = mqtt.connect(BROKER_WS, {
+    clientId: 'airdrum-web-' + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 5000, connectTimeout: 8000,
+  });
+  cloud.client.on('connect', () => {
+    cloud.client.subscribe('airdrum/+/status');
+    if (cloud.base) subscribeBase();
+    renderCloud();
+  });
+  cloud.client.on('close', renderCloud);
+  cloud.client.on('message', onCloudMsg);
+  renderCloud();
+}
+
+function subscribeBase() {
+  cloud.client.subscribe([`${cloud.base}/songs/+`, `${cloud.base}/scores/+`]);
+  // 雲端的曲子先送達；2 秒後把只存在這台電腦的曲子補傳上去
+  setTimeout(() => { if (cloudReady()) songs.forEach(s => { if (!cloud.seen.has(s.id)) uploadSong(s); }); }, 2000);
+}
+
+function onCloudMsg(topic, payload) {
+  const parts = topic.split('/');
+  if (parts.length < 3) return;
+  const base = parts[0] + '/' + parts[1], kind = parts[2];
+  if (!BASE_RE.test(base)) return;
+  const text = payload.toString();
+
+  if (kind === 'status' && parts.length === 3) {
+    let m;
+    try { m = JSON.parse(text); } catch (e) { return; }
+    const prev = cloud.boards.get(base);
+    cloud.boards.set(base, { online: !!m.online, ip: m.ip || (prev && prev.ip) || null });
+    if (base === cloud.base) {
+      cloud.boardOnline = !!m.online;
+      // 板子重開機後 IP 變了 → 自動改連新的 IP
+      if (m.online && m.ip && link.mode === 'wifi' && m.ip !== link.ip) connectWifi(m.ip, base);
+    }
+    renderBoards();
+    autoPick();
+    renderCloud();
+    return;
+  }
+  if (base !== cloud.base || parts.length !== 4 || !/^[a-z0-9]{1,16}$/.test(parts[3])) return;
+  const id = parts[3];
+  if (kind === 'songs') {
+    cloud.seen.add(id);
+    if (!text) { songs.delete(id); scores.delete(id); }   // 別的裝置刪掉了
+    else { try { const s = JSON.parse(text); if (validSong(s) && s.id === id) songs.set(id, s); } catch (e) {} }
+  } else if (kind === 'scores') {
+    if (!text) scores.delete(id);
+    else { try { const m = JSON.parse(text); if (Array.isArray(m.top)) scores.set(id, m.top.filter(x => x && Number.isFinite(x.score)).slice(0, 5)); } catch (e) {} }
+  } else return;
+  saveLocalSongs();
+  renderSongs();
+}
+
+// 線上、有 IP 的板子
+const onlineBoards = () => [...cloud.boards.entries()].filter(([, b]) => b.online && b.ip);
+
+function renderBoards() {
+  const list = onlineBoards(), sel = $('boardSel');
+  sel.hidden = list.length < 2;
+  sel.innerHTML = '';
+  list.forEach(([base, b]) => {
+    const o = document.createElement('option');
+    o.value = base;
+    o.textContent = `${base.split('/')[1]}（${b.ip}）`;
+    o.selected = base === cloud.base;
+    sel.appendChild(o);
+  });
+}
+
+// 開網頁後自動連線：上次用過的板子優先，只有一塊板子在線時直接連
+function autoPick() {
+  if (link.mode || autoTried) return;
+  const list = onlineBoards();
+  if (!list.length) return;
+  const pref = lsGet('airDrumBase');
+  const pick = list.find(([b]) => b === pref) || (list.length === 1 ? list[0] : null);
+  if (!pick) { setStatus(`☁️ 找到 ${list.length} 塊板子，請在上方選擇要連接哪一塊`); return; }
+  autoTried = true;
+  connectWifi(pick[1].ip, pick[0], true);
+}
+
+function setBase(base) {
+  if (!BASE_RE.test(base) || cloud.base === base) return;
+  if (cloud.base && cloud.client && cloud.client.connected) cloud.client.unsubscribe([`${cloud.base}/songs/+`, `${cloud.base}/scores/+`]);
+  cloud.base = base;
+  cloud.seen = new Set();
+  lsSet('airDrumBase', base);
+  const b = cloud.boards.get(base);
+  cloud.boardOnline = b ? b.online : null;
+  document.querySelectorAll('[data-dashboard-link]').forEach(a => { a.href = 'dashboard.html?topic=' + encodeURIComponent(base); });
+  if (cloud.client && cloud.client.connected) subscribeBase();
+  renderCloud();
+}
+
+function renderCloud() {
+  const el = $('cloud');
+  if (!window.mqtt) return;
+  const web = cloud.client && cloud.client.connected;
+  let s = `☁️ 雲端 ${web ? '✅ 已連線' : '連線中…'}`;
+  if (cloud.base) s += `｜板子 ${cloud.base} ${cloud.boardOnline === null ? '…' : cloud.boardOnline ? '在線' : '離線'}｜曲庫 ${songs.size} 首　`;
+  el.textContent = s;
+  if (cloud.base) {
+    const a = document.createElement('a');
+    a.href = 'dashboard.html?topic=' + encodeURIComponent(cloud.base);
+    a.target = '_blank';
+    a.textContent = '📱 用手機開雲端曲庫';
+    el.appendChild(a);
+  }
+}
+
+function publish(kind, obj) {
+  if (cloudReady()) cloud.client.publish(`${cloud.base}/${kind}`, JSON.stringify({ ...obj, t: Date.now() }));
+}
+
+// =====================================================================
+// 畫面疊加
+// =====================================================================
+const cv = $('overlay'), g = cv.getContext('2d');
+function resize() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d);
+  cv.height = Math.round(r.height * d);
+}
+new ResizeObserver(resize).observe(cv);
+
+function rrect(x, y, w, h, r) {
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+}
+
+const font = (px, w = 600) => `${w} ${px * (devicePixelRatio || 1)}px system-ui, "Microsoft JhengHei", sans-serif`;
+const onImage = () => layoutOk() && camStarted;   // 鼓畫在鏡頭畫面上
+const bandH = FH => camStarted ? Math.round(FH * 0.34) : FH;
+
+// 第 i 顆鼓在畫布上的中心點（挑戰模式的音符會落到這裡）
+function drumPoint(i, W, FH) {
+  if (onImage()) { const p = cmToImg(drumCm(i)); return { x: p.x * W, y: p.y * FH }; }
+  const min = rangeMin(), max = rangeMax(), z = (max - min) / N_DRUMS, H = bandH(FH);
+  return { x: toFrac(min + z * (i + 0.5)) * W, y: FH - H + H * 0.78 };
+}
+
+// 文字加深色底，在任何鏡頭畫面上都看得清楚
+function label(text, x, y, px = 13, color = '#fff', bgc = 'rgba(0,0,0,.62)', weight = 600) {
+  const d = devicePixelRatio || 1;
+  g.font = font(px, weight);
+  const w = g.measureText(text).width + 14 * d, h = (px + 10) * d;
+  g.fillStyle = bgc;
+  rrect(x - w / 2, y - h / 2, w, h, 6 * d); g.fill();
+  g.fillStyle = color;
+  g.fillText(text, x, y + 0.5 * d);
+}
+
+function cross(x, y, s, color, lw) {
+  g.strokeStyle = color;
+  g.lineWidth = lw;
+  g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke();
+}
+
+// 已校正：6 顆鼓直接畫在鏡頭畫面上，位置 = 手要打的地方
+function drawOnImage(W, FH, d, now) {
+  const P = cm => { const p = cmToImg(cm); return { x: p.x * W, y: p.y * FH }; };
+  const min = rangeMin(), max = rangeMax(), h = zoneHalf();
+  const s0 = P(min), s1 = P(max);
+  // 感測線
+  g.strokeStyle = 'rgba(255,255,255,.55)';
+  g.lineWidth = 2 * d;
+  g.setLineDash([6 * d, 6 * d]);
+  g.beginPath(); g.moveTo(s0.x, s0.y); g.lineTo(s1.x, s1.y); g.stroke();
+  g.setLineDash([]);
+
+  for (let i = 0; i < N_DRUMS; i++) {
+    const dr = DRUMS[i], c = drumCm(i), A = P(c - h), B = P(c + h), C = P(c);
+    const k = Math.max(0, 1 - (now - flash[i]) / 350);
+    // 這顆鼓的範圍：感測線上的一段色帶
+    g.globalAlpha = 0.45 + 0.5 * k;
+    g.strokeStyle = dr.c;
+    g.lineWidth = 9 * d;
+    g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+    // 鼓面
+    const seg = Math.hypot(B.x - A.x, B.y - A.y);
+    const r = clamp(seg * 0.42, 15 * d, 46 * d) * (1 + 0.25 * k);
+    g.globalAlpha = 0.32 + 0.55 * k;
+    g.fillStyle = dr.c;
+    g.beginPath(); g.arc(C.x, C.y, r, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = k > 0 ? '#fff' : 'rgba(255,255,255,.8)';
+    g.lineWidth = (2 + 2 * k) * d;
+    g.stroke();
+    label(dr.n, C.x, C.y - r - 12 * d, 12, '#111', dr.c, 700);
+    // 大鼓、銅鈸可以拖曳微調
+    if (i === 0 || i === N_DRUMS - 1) {
+      g.fillStyle = '#fff';
+      g.beginPath(); g.arc(C.x, C.y, 4 * d, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  // 背景物
+  bg.filter(b => b >= min - 5 && b <= max + 5).forEach(b => {
+    const p = P(b);
+    cross(p.x, p.y, 8 * d, 'rgba(200,200,200,.9)', 3 * d);
+    label('背景 ' + b + ' cm', p.x, p.y + 22 * d, 11, '#ddd');
+  });
+
+  // 鏡頭擋下的誤觸
+  const rk = Math.max(0, 1 - (now - rejectFlash) / 700);
+  if (rk > 0) {
+    const p = P(rejectCm);
+    g.globalAlpha = rk;
+    cross(p.x, p.y, 14 * d, '#ff6b6b', 4 * d);
+    label('沒有動作，擋下', p.x, p.y + 28 * d, 12, '#ff6b6b');
+    g.globalAlpha = 1;
+  }
+
+  // 超聲波量到的手
+  if (lastCm > 0 && lastCm >= min - 8 && lastCm <= max + 8) {
+    const p = P(lastCm);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 3 * d;
+    g.beginPath(); g.arc(p.x, p.y, 9 * d, 0, Math.PI * 2); g.stroke();
+    label(lastCm.toFixed(1) + ' cm', p.x, p.y + 24 * d, 12);
+  }
+}
+
+// 沒校正（或沒有鏡頭）：畫面下方的感測條
+function drawBand(W, FH, d, now) {
+  const min = rangeMin(), max = rangeMax();
+  const X = cm => toFrac(cm) * W;
+  const H = bandH(FH);
+  g.save();
+  g.translate(0, FH - H);
+  if (camStarted) { g.fillStyle = 'rgba(10,12,14,.62)'; g.fillRect(0, 0, W, H); }
+
+  const xs = X(0);
+  if (xs >= -2 && xs <= W + 2) {
+    g.fillStyle = 'rgba(124,156,255,.95)';
+    g.fillRect(Math.max(0, xs - 3 * d), H * 0.42, 6 * d, H * 0.16);
+  }
+  g.strokeStyle = 'rgba(124,156,255,.5)';
+  g.lineWidth = 2 * d;
+  g.setLineDash([4 * d, 6 * d]);
+  g.beginPath(); g.moveTo(Math.max(0, xs), H * 0.5); g.lineTo(X(max), H * 0.5); g.stroke();
+  g.setLineDash([]);
+
+  const z = (max - min) / N_DRUMS;
+  DRUMS.forEach((dr, i) => {
+    const L = X(min + z * i), R = X(min + z * (i + 1)), w = R - L, cx = (L + R) / 2;
+    const k = Math.max(0, 1 - (now - flash[i]) / 350);
+    g.globalAlpha = 0.10 + 0.35 * k;
+    g.fillStyle = dr.c;
+    g.fillRect(L, 0, w, H);
+    const r = Math.min(w * 0.42, H * 0.14) * (1 + 0.15 * k);
+    const cy = H * 0.78;
+    g.globalAlpha = 0.55 + 0.45 * k;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(255,255,255,.85)';
+    g.lineWidth = 2 * d;
+    g.stroke();
+    g.fillStyle = '#111';
+    g.font = font(Math.max(11, Math.min(16, w / d / 5)), 700);
+    g.fillText(dr.n, cx, cy);
+  });
+
+  // 背景物與被擋住的區域
+  const block = bg.filter(b => b >= min && b <= max).sort((a, b) => a - b)[0];
+  if (block !== undefined) {
+    const xa = X(block + BG_TOL), xb = X(max);
+    g.fillStyle = 'rgba(0,0,0,.55)';
+    g.fillRect(Math.min(xa, xb), 0, Math.abs(xb - xa), H);
+    g.fillStyle = '#fff';
+    g.font = font(13);
+    g.fillText('被背景物擋住', (xa + xb) / 2, H * 0.3);
+  }
+  bg.forEach(b => {
+    const x = X(b);
+    if (x < -10 || x > W + 10) return;
+    g.fillStyle = 'rgba(170,170,170,.55)';
+    g.fillRect(x - 3 * d, 0, 6 * d, H);
+    label('背景 ' + b + ' cm', x, H * 0.36 + 10 * d, 12, '#ddd');
+  });
+
+  const rk = Math.max(0, 1 - (now - rejectFlash) / 700);
+  if (rk > 0) {
+    const x = X(rejectCm), y = H * 0.5;
+    g.globalAlpha = rk;
+    cross(x, y, 14 * d, '#ff6b6b', 4 * d);
+    g.fillStyle = '#ff6b6b';
+    g.font = font(13);
+    g.fillText('沒有動作，擋下', x, y + 26 * d);
+    g.globalAlpha = 1;
+  }
+
+  if (lastCm > 0) {
+    const x = X(lastCm);
+    g.strokeStyle = 'rgba(255,255,255,.95)';
+    g.lineWidth = 2 * d;
+    g.setLineDash([6 * d, 6 * d]);
+    g.beginPath(); g.moveTo(x, 34 * d); g.lineTo(x, H * 0.62); g.stroke();
+    g.setLineDash([]);
+    label(lastCm.toFixed(1) + ' cm', x, 20 * d, 14);
+  }
+  g.restore();
+}
+
+// 校正中：在鏡頭畫面上一步一步教
+function drawCalib(W, FH, d, now) {
+  g.fillStyle = 'rgba(0,0,0,.28)';
+  g.fillRect(0, 0, W, FH);
+
+  // 已記好的大鼓
+  const p0 = calib.pts[0];
+  if (p0) {
+    g.fillStyle = DRUMS[0].c;
+    g.globalAlpha = 0.6;
+    g.beginPath(); g.arc(p0.x * W, p0.y * FH, 26 * d, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    label(`✅ 大鼓 ${p0.cm} cm`, p0.x * W, p0.y * FH - 40 * d, 12, '#111', DRUMS[0].c, 700);
+  }
+
+  // AI 看到的手
+  const hd = calib.lastHand;
+  if (hd && now - hd.t < 400) {
+    g.fillStyle = 'rgba(105,219,124,.9)';
+    hd.pts.forEach(p => { g.beginPath(); g.arc(p.x * W, p.y * FH, 2.5 * d, 0, Math.PI * 2); g.fill(); });
+    const cx = hd.x * W, cy = hd.y * FH;
+    g.strokeStyle = '#69db7c';
+    g.lineWidth = 3 * d;
+    g.beginPath(); g.arc(cx, cy, 22 * d, 0, Math.PI * 2); g.stroke();
+    if (calib.holdSince) {
+      const k = clamp((now - calib.holdSince) / HOLD_MS, 0, 1);
+      g.strokeStyle = '#ffd166';
+      g.lineWidth = 6 * d;
+      g.beginPath(); g.arc(cx, cy, 30 * d, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.stroke();
+    }
+    if (calib.cm !== null) label(calib.cm.toFixed(1) + ' cm', cx, cy + 44 * d, 12);
+  }
+
+  // 說明框
+  const target = calib.step === 1 ? DRUMS[0] : DRUMS[N_DRUMS - 1];
+  const bw = Math.min(W - 24 * d, 600 * d), bx = (W - bw) / 2, by = 12 * d, bh = 112 * d;
+  g.fillStyle = 'rgba(12,14,16,.86)';
+  rrect(bx, by, bw, bh, 10 * d); g.fill();
+  g.strokeStyle = target.c;
+  g.lineWidth = 2 * d;
+  g.stroke();
+  g.fillStyle = target.c;
+  g.font = font(16, 800);
+  g.fillText(`📐 畫面校正 ${calib.step} / 2`, W / 2, by + 20 * d);
+  g.fillStyle = '#fff';
+  g.font = font(15, 700);
+  g.fillText(calib.step === 1
+    ? '張開手掌伸進感測線，放在你想要「大鼓」的位置，停住 1 秒'
+    : `把手掌移到你想要「銅鈸」的位置（離大鼓 ${MIN_SPAN} cm 以上），停住 1 秒`, W / 2, by + 46 * d);
+
+  // 兩個條件的即時狀態
+  const usTxt = calib.cm !== null ? (calib.tooClose ? `⚠️ 超聲波 ${calib.cm.toFixed(1)} cm：離大鼓太近` : `✅ 超聲波 ${calib.cm.toFixed(1)} cm`)
+    : (calib.us.length && calib.us[calib.us.length - 1].v > 0 ? '⏳ 超聲波：手還在動' : '❌ 超聲波：還沒量到手');
+  const aiTxt = calib.aiState === 'loading' ? '⏳ AI 模型下載中…'
+    : calib.aiState === 'fail' ? '⚠️ AI 無法使用：請直接點畫面上的手掌'
+    : calib.hand ? '✅ AI 找到手掌' : (hd && now - hd.t < 400 ? '⏳ AI：手還在動' : '❌ AI 還沒看到手掌');
+  g.font = font(13, 600);
+  g.fillStyle = '#ddd';
+  g.fillText(`${usTxt}　　${aiTxt}`, W / 2, by + 72 * d);
+  g.fillStyle = '#9aa4ab';
+  g.font = font(12, 500);
+  g.fillText('AI 找不到手時：手停在感測線上，用滑鼠點一下畫面上手掌的位置｜Esc 取消', W / 2, by + 96 * d);
+
+  if (calib.msg && now - calib.msgT < 2500) label('⚠️ ' + calib.msg, W / 2, by + bh + 22 * d, 13, '#ffd166');
+}
+
+// 挑戰／重放：音符從上方落到鼓上
+function drawGame(W, FH, d, now) {
+  const st = now - game.t0;
+  if (game.on) {
+    // 目標圈
+    for (let i = 0; i < N_DRUMS; i++) {
+      const p = drumPoint(i, W, FH);
+      g.strokeStyle = 'rgba(255,255,255,.75)';
+      g.lineWidth = 2 * d;
+      g.beginPath(); g.arc(p.x, p.y, 18 * d, 0, Math.PI * 2); g.stroke();
+    }
+    // 音符
+    const fall = FH * 0.5;
+    for (const n of game.notes) {
+      const dt = n.t - st;
+      if (dt > LEAD || dt < -150 || (n.res && n.res !== 'MISS')) continue;
+      const p = drumPoint(n.d, W, FH);
+      const k = 1 - dt / LEAD;
+      const y = p.y - (1 - k) * fall;
+      g.globalAlpha = n.res === 'MISS' ? 0.3 : clamp(0.35 + k, 0, 1);
+      g.fillStyle = DRUMS[n.d].c;
+      g.beginPath(); g.arc(p.x, y, (10 + 8 * k) * d, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2 * d;
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    // 倒數
+    if (st < 0) {
+      g.fillStyle = 'rgba(0,0,0,.35)';
+      g.fillRect(0, 0, W, FH);
+      g.fillStyle = '#fff';
+      g.font = font(64, 800);
+      g.fillText(String(Math.ceil(-st / 1000)), W / 2, FH / 2);
+      g.font = font(15, 600);
+      g.fillText(game.kind === 'play' ? '音符落到鼓上的瞬間打下去' : '重放：看音符落在哪顆鼓', W / 2, FH / 2 + 50 * d);
+    }
+    // 右上角分數
+    const last = game.notes[game.notes.length - 1].t;
+    const prog = clamp(st / Math.max(1, last), 0, 1);
+    const bw = 190 * d, bx = W - bw - 12 * d, by = 12 * d;
+    g.fillStyle = 'rgba(12,14,16,.8)';
+    rrect(bx, by, bw, 58 * d, 8 * d); g.fill();
+    g.textAlign = 'left';
+    g.fillStyle = '#fff';
+    g.font = font(18, 800);
+    g.fillText(game.kind === 'play' ? `${game.score} 分` : '▶ 重放中', bx + 12 * d, by + 18 * d);
+    g.font = font(12, 600);
+    g.fillStyle = '#ffd166';
+    if (game.kind === 'play') g.fillText(`連擊 ${game.combo}`, bx + 12 * d, by + 38 * d);
+    g.fillStyle = '#9aa4ab';
+    g.textAlign = 'right';
+    g.fillText(game.song.name, bx + bw - 12 * d, by + 38 * d);
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(255,255,255,.2)';
+    g.fillRect(bx + 12 * d, by + 49 * d, bw - 24 * d, 3 * d);
+    g.fillStyle = '#ffd166';
+    g.fillRect(bx + 12 * d, by + 49 * d, (bw - 24 * d) * prog, 3 * d);
+  }
+  // 判定文字
+  game.pops = game.pops.filter(pp => now - pp.t < 600);
+  game.pops.forEach(pp => {
+    const p = drumPoint(pp.d, W, FH), k = (now - pp.t) / 600;
+    g.globalAlpha = 1 - k;
+    g.fillStyle = pp.color;
+    g.font = font(15, 800);
+    g.fillText(pp.text, p.x, p.y - 34 * d - k * 22 * d);
+    g.globalAlpha = 1;
+  });
+  // 結算
+  const r = game.result;
+  if (r && now - r.t < 6000) {
+    g.fillStyle = 'rgba(0,0,0,.6)';
+    g.fillRect(0, 0, W, FH);
+    g.fillStyle = '#ffd166';
+    g.font = font(72, 900);
+    g.fillText(r.rank, W / 2, FH / 2 - 40 * d);
+    g.fillStyle = '#fff';
+    g.font = font(20, 800);
+    g.fillText(`${r.score} 分｜準確率 ${Math.round(r.acc * 100)}%｜最大連擊 ${r.combo}`, W / 2, FH / 2 + 22 * d);
+    g.font = font(14, 600);
+    g.fillStyle = '#ccc';
+    g.fillText(`PERFECT ${r.cnt.PERFECT}　GREAT ${r.cnt.GREAT}　GOOD ${r.cnt.GOOD}　MISS ${r.cnt.MISS}`, W / 2, FH / 2 + 52 * d);
+  }
+}
+
+function draw() {
+  if (document.hidden) { requestAnimationFrame(draw); return; }
+  const W = cv.width, FH = cv.height, d = devicePixelRatio || 1, now = performance.now();
+  g.clearRect(0, 0, W, FH);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineCap = 'round';
+
+  // 鏡頭動作量表（左上角，超過黃線 = 看到動作）
+  if (camStarted && motionAlive() && !calib.step) {
+    const bw = 120 * d, bh = 8 * d, x0 = 14 * d, y0 = 14 * d, thr = motionThreshold();
+    const on = $('motionChk').checked;
+    g.fillStyle = 'rgba(0,0,0,.55)';
+    rrect(x0 - 8 * d, y0 - 8 * d, bw + 16 * d, bh + 30 * d, 6 * d); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    g.fillRect(x0, y0, bw, bh);
+    g.fillStyle = motionRecent(300) ? '#69db7c' : 'rgba(255,255,255,.65)';
+    g.fillRect(x0, y0, bw * clamp(motion.level / (thr * 4), 0, 1), bh);
+    g.fillStyle = '#ffd166';
+    g.fillRect(x0 + bw * 0.25 - d, y0 - 3 * d, 2 * d, bh + 6 * d);
+    g.fillStyle = '#fff';
+    g.font = font(11);
+    g.textAlign = 'left';
+    g.fillText(on ? '鏡頭動作確認' : '鏡頭動作（確認已關閉）', x0, y0 + bh + 11 * d);
+    g.textAlign = 'center';
+  }
+
+  if (calib.step) drawCalib(W, FH, d, now);
+  else {
+    if (onImage()) drawOnImage(W, FH, d, now); else drawBand(W, FH, d, now);
+    // 有鏡頭但還沒校正：在畫面中間提示
+    if (camStarted && !layoutOk() && !game.on && !simOn) {
+      label('📐 點一下鏡頭畫面開始校正：讓 6 顆鼓出現在你手要打的位置', W / 2, FH * 0.3, 15, '#111', '#ffd166', 700);
+    }
+    drawGame(W, FH, d, now);
+  }
+
+  if (take.on) {
+    const blink = Math.floor(now / 500) % 2;
+    label(`${blink ? '⏺' : '　'} 錄製中 ${fmtDur(now - take.t0)}｜${take.notes.length} 下`, W - 110 * d, FH - 22 * d, 13, '#fff', 'rgba(220,40,60,.85)', 700);
+  }
+
+  if (paused) {
+    g.fillStyle = 'rgba(0,0,0,.55)';
+    g.fillRect(0, 0, W, FH);
+    g.fillStyle = '#fff';
+    g.font = font(20, 700);
+    g.fillText('⏸ 已暫停', W / 2, FH / 2 - 14 * d);
+    g.font = font(13);
+    g.fillText('按「繼續演奏」恢復', W / 2, FH / 2 + 16 * d);
+  }
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// =====================================================================
+// 鏡頭
+// =====================================================================
+function startCam(url) {
+  $('cam').src = url;
+  camStarted = true;
+  motion.prev = null;
+  $('placeholder').hidden = true;
+  $('viewBadge').textContent = '鏡頭串流';
+}
+$('cam').onerror = () => {
+  camStarted = false;
+  $('viewBadge').textContent = '鏡頭未連線';
+  $('placeholder').hidden = false;
+  $('placeholder').innerHTML = '⚠️ 讀不到鏡頭畫面<br>請確認電腦和板子連在同一個 WiFi（會自動重試）';
+};
+
+// =====================================================================
+// 連接板子：WiFi（預設）或 USB（備用）
+// =====================================================================
+function showDiag(s) {
+  const [ok, noEcho] = s.split(',').map(Number);
+  setLine('diag', ok > 0
+    ? `✅ 超聲波正常（2 秒內成功 ${ok} 次` + (noEcho ? `，沒回音 ${noEcho} 次` : '') + '）'
+    : '⚠️ 收不到回音：把手放在 5~30 cm 內正對感測器試試；一直這樣請檢查接線');
+}
+
+// 板子送來的每一行（WiFi 和 USB 格式相同）
+function handleLine(raw) {
+  const line = raw.trim();
+  if (/^-?\d+(\.\d+)?$/.test(line)) { link.lastData = performance.now(); handleRaw(parseFloat(line)); return; }
+  if (line.startsWith('IP:')) {
+    const ip = line.slice(3).trim();
+    if (!ip || ip === '0.0.0.0') return;
+    lsSet('airDrumIp', ip);
+    if (!$('ipInput').value) $('ipInput').value = ip;
+    if (link.mode === 'usb' && !camStarted) startCam(`http://${ip}/stream`);
+  } else if (line.startsWith('MQTT_OK:')) {
+    cloud.boardOnline = line.slice(8).trim() === '1';
+    renderCloud();
+  } else if (line.startsWith('MQTT:')) {
+    setBase(line.slice(5).trim());
+  } else if (line.startsWith('WIFI:lost')) {
+    setStatus('📶 板子 WiFi 斷線，自動重連中…' + (link.mode === 'usb' ? '（USB 仍可演奏）' : ''));
+  } else if (line.startsWith('WIFI:reconnected')) {
+    camStarted = false;
+    setStatus(`✅ 板子 WiFi 已自動重連（第 ${line.split(',')[1]} 次）`);
+  } else if (line.startsWith('WIFI:')) {
+    setStatus('📶 板子正在連 WiFi…');
+  } else if (line.startsWith('CAM:fail')) {
+    setStatus('⚠️ 板子回報鏡頭啟動失敗');
+  } else if (line.startsWith('DIAG:')) {
+    showDiag(line.slice(5));
+  }
+}
+
+function stopLink() {
+  if (link.es) { link.es.close(); link.es = null; }
+  link.mode = null;   // USB 讀取迴圈看到 mode 改變會自己關閉
+}
+
+function connectWifi(ipText, base, auto = false) {
+  const ip = String(ipText || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!/^[\w.-]+(:\d+)?$/.test(ip)) { setStatus('⚠️ 請輸入板子 IP，例如 192.168.1.23'); return; }
+  stopLink();
+  simOff();
+  link.mode = 'wifi';
+  link.ip = ip;
+  link.errors = 0;
+  lsSet('airDrumIp', ip);
+  $('ipInput').value = ip;
+  if (base) setBase(base);
+  setStatus(`📡 正在透過 WiFi 連接板子 ${ip}…`);
+  const es = new EventSource(`http://${ip}/events`);
+  link.es = es;
+  es.onopen = () => {
+    link.errors = 0;
+    setStatus(`✅ 已透過 WiFi 連接板子（${ip}）` + (auto ? '，由雲端自動找到' : '') + '，不需要 USB 線');
+  };
+  es.onmessage = e => handleLine(e.data);
+  es.onerror = () => {
+    if (link.es !== es) return;
+    link.errors++;
+    setStatus(`⚠️ 連不到 ${ip}（第 ${link.errors} 次重試）：電腦和板子要連同一個 WiFi；也可以按「改用 USB」`);
+  };
+  startCam(`http://${ip}/stream`);
+}
+
+async function connectUsb() {
+  if (!('serial' in navigator)) { setStatus('❌ 這個瀏覽器不支援 Web Serial，請改用 Chrome 或 Edge。'); return; }
+  let port;
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+  } catch (e) {
+    setStatus('⚠️ USB 連線失敗：' + e.message + '（Arduino IDE 的 Serial Monitor 有沒有先關掉？）');
+    return;
+  }
+  stopLink();
+  simOff();
+  link.mode = 'usb';
+  link.port = port;
+  setStatus('✅ 已用 USB 連接！等待板子回報 IP…（之後可以直接用 WiFi 連接）');
+  const decoder = new TextDecoderStream();
+  const pipe = port.readable.pipeTo(decoder.writable).catch(() => {});
+  const reader = decoder.readable.getReader();
+  let buf = '';
+  try {
+    while (link.mode === 'usb' && link.port === port) {
+      const { value, done } = await reader.read();
+      if (done || link.mode !== 'usb' || link.port !== port) break;
+      buf += value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      lines.forEach(handleLine);
+    }
+  } catch (e) {
+    if (link.port === port) setStatus('⚠️ USB 連線中斷：' + e.message);
+  }
+  try { await reader.cancel(); await pipe; await port.close(); } catch (e) {}
+  if (link.port === port) { link.port = null; if (link.mode === 'usb') link.mode = null; }
+}
+
+$('wifiBtn').onclick = () => {
+  const ip = $('ipInput').value.trim();
+  if (ip) { connectWifi(ip, null); return; }
+  const list = onlineBoards();
+  if (list.length) { connectWifi(list[0][1].ip, list[0][0], true); return; }
+  setStatus('☁️ 還沒在雲端找到板子：確認板子已插電並連上 WiFi，或直接輸入板子 IP');
+};
+$('ipInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('wifiBtn').click(); });
+$('boardSel').onchange = e => {
+  const b = cloud.boards.get(e.target.value);
+  if (b && b.ip) connectWifi(b.ip, e.target.value);
+};
+$('usbBtn').onclick = connectUsb;
+
+// =====================================================================
+// 測試紀錄（只記錄板子傳來的真實讀值，不含滑鼠模擬）
+// =====================================================================
+// ev：'' = 原始距離讀值；'hit' = 發出鼓聲；'reject' = 鏡頭擋下（給「防誤觸」測試計數）
+let recording = false, records = [], curName = '', curTrue = null, recStart = 0;
+const condSettings = {};   // 每個測試條件開始記錄時的防誤觸設定
+
+function settingsText() {
+  return [
+    $('motionChk').checked ? `鏡頭確認開(靈敏度${$('motionSens').value})` : '鏡頭確認關',
+    '背景' + bg.length,
+    $('confirmChk').checked ? '連續確認開' : '連續確認關',
+    layoutOk() ? '畫面鼓位' : '平均鼓位',
+  ].join('/');
+}
+
+function recordEvent(ev, cm) {
+  if (!recording) return;
+  records.push({ t: new Date().toISOString(), name: curName, trueCm: curTrue, cm, ev });
+}
+
+function recordRaw(v) {
+  if (!recording) return;
+  records.push({ t: new Date().toISOString(), name: curName, trueCm: curTrue, cm: v, ev: '' });
+  const n = records.filter(r => r.name === curName && !r.ev).length;
+  $('recInfo').textContent = `⏺ 記錄中「${curName}」：${n} 筆（${((Date.now() - recStart) / 1000).toFixed(0)} 秒）`;
+}
+
+function renderTable() {
+  const body = $('testBody');
+  body.innerHTML = records.length ? '' : '<tr class="empty-row"><td colspan="12"><span>尚無測試紀錄。連接板子後，即可開始收集感測資料。</span></td></tr>';
+  [...new Set(records.map(r => r.name))].forEach(name => {
+    const all = records.filter(r => r.name === name);
+    const rs = all.filter(r => !r.ev);
+    if (!rs.length) return;
+    const hits = all.filter(r => r.ev === 'hit').length, rejs = all.filter(r => r.ev === 'reject').length;
+    const valid = rs.map(r => r.cm).filter(c => c >= 0);
+    const n = valid.length;
+    const mean = n ? avg(valid) : NaN;
+    const sd = n > 1 ? Math.sqrt(valid.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : NaN;
+    const tc = rs[0].trueCm;
+    const f = x => isFinite(x) ? x.toFixed(1) : '—';
+    const cells = [name, tc == null ? '—' : tc, rs.length, (n / rs.length * 100).toFixed(0) + '%',
+      f(mean), f(sd), f(n ? Math.min(...valid) : NaN), f(n ? Math.max(...valid) : NaN),
+      tc == null || !n ? '—' : (mean - tc >= 0 ? '+' : '') + (mean - tc).toFixed(1), hits, rejs, condSettings[name] || '—'];
+    const tr = document.createElement('tr');
+    cells.forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+}
+
+$('recBtn').onclick = () => {
+  if (recording) {
+    recording = false;
+    $('recBtn').textContent = '⏺ 開始記錄';
+    $('recBtn').classList.remove('rec');
+    $('recInfo').textContent = `已停止，共 ${records.length} 筆。可換下一個條件繼續記錄，或下載 CSV。`;
+    renderTable();
+    return;
+  }
+  const name = $('testName').value.trim();
+  if (!name) { $('recInfo').textContent = '⚠️ 請先填「測試條件」名稱'; return; }
+  if (!boardConnected()) { $('recInfo').textContent = '⚠️ 請先連接板子，測試紀錄只記錄真實讀值'; return; }
+  curName = name;
+  curTrue = $('testTrue').value === '' ? null : +$('testTrue').value;
+  condSettings[name] = settingsText();
+  recording = true;
+  recStart = Date.now();
+  $('recBtn').textContent = '⏹ 停止記錄';
+  $('recBtn').classList.add('rec');
+};
+
+$('csvBtn').onclick = () => {
+  if (!records.length) { $('recInfo').textContent = '還沒有任何紀錄'; return; }
+  const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
+  const lines = ['time,condition,true_cm,measured_cm,event,settings'].concat(
+    records.map(r => [r.t, esc(r.name), r.trueCm ?? '', r.cm, r.ev || 'raw', esc(condSettings[r.name] || '')].join(',')));
+  const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' });   // BOM 讓 Excel 正確顯示中文
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ultrasonic_test_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('clrBtn').onclick = () => {
+  if (recording) return;
+  records = [];
+  for (const k in condSettings) delete condSettings[k];
+  renderTable();
+  $('recInfo').textContent = '已清除';
+};
+
+// =====================================================================
+// 滑鼠試奏
+// =====================================================================
+function simOff() {
+  if (!simOn) return;
+  simOn = false;
+  dragging = false;
+  $('simBtn').classList.remove('active');
+  $('simBtn').setAttribute('aria-pressed', 'false');
+  $('viewBadge').textContent = camStarted ? '鏡頭串流' : '感測器視野';
+}
+
+$('simBtn').onclick = () => {
+  if (simOn) { simOff(); setStatus('已結束滑鼠試奏，仍可點擊鼓墊或按鍵盤 1–6 演奏。'); return; }
+  simOn = true;
+  $('simBtn').classList.add('active');
+  $('simBtn').setAttribute('aria-pressed', 'true');
+  $('viewBadge').textContent = '滑鼠試奏';
+  setStatus('試奏模式：在畫面點一下就是敲一下。');
+};
+
+const stage = $('stage');
+const posOf = e => { const r = stage.getBoundingClientRect(); return { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, r }; };
+
+// 點鏡頭畫面：試奏 → 敲鼓；校正中 → 標記手掌位置；已校正 → 拖曳大鼓／銅鈸微調；還沒校正 → 開始校正
+stage.addEventListener('pointerdown', e => {
+  const { fx, fy, r } = posOf(e);
+  if (simOn) {
+    dragging = true;
+    stage.setPointerCapture(e.pointerId);
+    armed = true; outCount = 2;
+    process(toCm(fx), false);
+    return;
+  }
+  if (calib.step) { calibClick(fx, fy); return; }
+  if (onImage()) {
+    for (const key of ['a', 'b']) {
+      const p = layout[key];
+      if (Math.hypot((p.x - fx) * r.width, (p.y - fy) * r.height) < 40) {
+        dragEnd = key;
+        stage.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    return;
+  }
+  if (camStarted && !layoutOk() && !game.on) startCalib();
+});
+stage.addEventListener('pointermove', e => {
+  const { fx, fy } = posOf(e);
+  if (dragging) process(toCm(fx), false);
+  else if (dragEnd) { layout[dragEnd].x = clamp(fx, 0, 1); layout[dragEnd].y = clamp(fy, 0, 1); }
+});
+['pointerup', 'pointercancel'].forEach(ev => stage.addEventListener(ev, () => {
+  if (dragging) { dragging = false; armed = true; outCount = 2; process(-1, false); }
+  if (dragEnd) { dragEnd = null; lsSet('airDrumLayout', layout); updateCalibStatus(); }
+}));
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (calib.step) cancelCalib('已取消校正'); stopGame(); return; }
+  if (e.target.closest('input, select, textarea, [contenteditable="true"]') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const i = parseInt(e.key, 10) - 1;
+  if (i >= 0 && i < N_DRUMS) hit(i);
+});
+
+// =====================================================================
+// 設定
+// =====================================================================
+$('vol').oninput = e => setVolume(+e.target.value);
+$('pauseBtn').onclick = () => setPaused(!paused);
+$('calibBtn').onclick = startCalib;
+$('calibClr').onclick = () => { if (calib.step) cancelCalib(); clearLayout(); };
+$('takeBtn').onclick = toggleTake;
+$('gameStop').onclick = stopGame;
+$('songName').addEventListener('keydown', e => { if (e.key === 'Enter') toggleTake(); });
+$('songList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'del') deleteSong(b.dataset.id);
+  else startGame(b.dataset.id, b.dataset.act);
+});
+$('bgBtn').onclick = () => startBg(0);
+$('bgClr').onclick = () => { bg = []; lsSet('airDrumBg', null); setLine('bgStatus', '已清除背景'); };
+$('motionSens').oninput = e => { $('motionSensValue').textContent = e.target.value; lsSet('airDrumSens', +e.target.value); };
+document.querySelectorAll('[data-drum]').forEach(pad => {
+  pad.addEventListener('click', () => hit(Number(pad.dataset.drum)));
+});
+['minCm', 'maxCm'].forEach(id => $(id).addEventListener('change', () => {
+  const min = Number($('minCm').value), max = Number($('maxCm').value);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max > 300 || min >= max) {
+    $('minCm').value = validRange.min;
+    $('maxCm').value = validRange.max;
+    setStatus('感測範圍需在 1–300 cm 內，且最近距離必須小於最遠距離。已保留原設定。');
+    return;
+  }
+  validRange = { min, max };
+}));
+
+// =====================================================================
+// 啟動：先透過雲端找板子；3 秒內沒找到就試上次用過的 IP
+// =====================================================================
+const savedSens = lsGet('airDrumSens');
+if (savedSens >= 1 && savedSens <= 10) { $('motionSens').value = savedSens; $('motionSensValue').textContent = savedSens; }
+const savedIp = lsGet('airDrumIp');
+if (savedIp) $('ipInput').placeholder = `上次：${savedIp}`;
+if (bg.length) showBg();
+if (layoutOk()) applyLayoutRange(); else layout = null;
+updateCalibStatus();
+loadLocalSongs();
+cloudInit();
+setTimeout(() => {
+  if (link.mode || autoTried) return;
+  if (savedIp) { autoTried = true; connectWifi(savedIp, lsGet('airDrumBase')); }
+  else if (!window.mqtt) setStatus('請輸入板子 IP（第一次可以先用 USB 連接，網頁會記住 IP）');
+}, 3000);
+</script>
+</body>
+</html>

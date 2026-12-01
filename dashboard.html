@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雲端曲庫 · AirDrum Studio</title>
+<meta name="description" content="空氣鼓的雲端曲庫：在手機播放錄好的節奏、查看挑戰排行榜，並即時查看感測數據與 MQTT 穩定度紀錄。">
+<meta name="theme-color" content="#101315">
+<link rel="stylesheet" href="assets/studio.css">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="assets/drums.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳至主要內容</a>
+<aside class="sidebar">
+ <a class="brand" href="index.html" aria-label="AirDrum 演奏工作台"><span class="brand-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></span><span class="brand-name">AirDrum<small>INTERACTIVE STUDIO</small></span></a>
+ <div class="nav-label">WORKSPACE</div>
+ <nav class="nav-links" aria-label="主要導覽"><a href="index.html" title="演奏工作台"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>演奏工作台</span></a><a href="dashboard.html" data-dashboard-link aria-current="page" title="雲端曲庫"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 15l4-5 4 3 5-7"/></svg><span>雲端曲庫</span></a></nav>
+ <div class="sidebar-foot"><strong>讓空氣，成為你的樂器。</strong>超聲波感測 × 鏡頭 AI × 雲端曲庫<br>AMB82-MINI · HC-SR04</div>
+</aside>
+<main id="main" class="app-main dashboard-main">
+ <header class="topbar"><div class="breadcrumb">工作空間 <span>/</span> 雲端曲庫</div><div class="topbar-meta"><span>超聲波空氣鼓</span><span class="outline-tag">AIoT PROJECT</span></div></header>
+ <div class="page-heading"><div><p class="eyebrow">REMOTE STAGE</p><h1>拿起手機，一起打節奏。</h1><p class="sub">透過雲端遙控演奏台、和打空氣鼓的人合奏，並即時看到每一次敲擊與感測數據。</p></div><a class="text-link" href="index.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>返回演奏工作台</a></div>
+
+ <section class="panel connection-panel" aria-label="MQTT 連線">
+  <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 1 1 0 8z"/></svg><h2>連接雲端</h2></div><span class="section-meta">MQTT OVER WSS</span></div>
+  <form id="topicForm" class="topic-form">
+   <label for="topic">裝置主題<input id="topic" type="text" placeholder="自動尋找中…" autocomplete="off" spellcheck="false" aria-describedby="topicHint"></label>
+   <button id="go" class="primary" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m4 0 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 -1)"/></svg>連線</button>
+   <span id="conn" role="status">雲端連線中…</span>
+  </form>
+  <p id="topicHint" class="hint">板子插電後會自動出現在這裡，不需要輸入。手機不必和板子在同一個 WiFi，只要能上網就行。</p>
+ </section>
+
+ <section class="panel song-panel" aria-label="雲端曲庫">
+  <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><h2>雲端曲庫</h2></div><span class="section-meta">在電腦上錄的節奏都在這裡</span></div>
+  <ul id="songList" class="song-list" aria-label="曲子"><li class="song-empty">連上板子後，曲子會出現在這裡</li></ul>
+  <p class="hint">按 ▶ 在手機上播放；排行榜是在演奏工作台「節奏挑戰」的成績，任何裝置打開都看得到。</p>
+ </section>
+
+ <section class="tiles" aria-label="即時數據">
+  <div class="tile"><div class="k">板子狀態</div><div class="v" id="tBoard">—</div><div class="metric-caption">DEVICE STATUS</div></div>
+  <div class="tile emphasis"><div class="k">目前距離</div><div class="v" id="tCm">—</div><div class="metric-caption">DISTANCE · CM</div></div>
+  <div class="tile"><div class="k">感測有效率</div><div class="v" id="tValid">—</div><div class="metric-caption">VALID READINGS</div></div>
+  <div class="tile"><div class="k">Wi-Fi 訊號</div><div class="v" id="tRssi">—</div><div class="metric-caption">SIGNAL · DBM</div></div>
+  <div class="tile"><div class="k">敲擊總數</div><div class="v" id="tHits">0</div><div class="metric-caption">TOTAL HITS</div></div>
+  <div class="tile"><div class="k">每分鐘敲擊</div><div class="v" id="tBpm">0</div><div class="metric-caption">HITS / MIN</div></div>
+  <div class="tile"><div class="k">鏡頭擋下誤觸</div><div class="v" id="tRej">0</div><div class="metric-caption">FILTERED HITS</div></div>
+ </section>
+
+ <div class="grid2">
+  <section class="panel">
+   <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 15l4-5 4 3 5-7"/></svg><h2>距離變化</h2></div><span class="section-meta">最近 60 秒 · cm</span></div>
+   <div class="chart-wrap"><canvas id="chart" height="250" role="img" aria-label="最近 60 秒的感測距離折線圖"></canvas><div id="chartEmpty" class="chart-empty"><span>等待感測資料</span></div></div>
+   <div class="chart-caption"><span><i class="legend-line"></i>感測距離</span><span><i class="legend-line pink"></i>敲擊時刻</span><span>空白代表未偵測到物體</span></div>
+  </section>
+  <section class="panel">
+   <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><h2>節奏分布</h2></div><span class="section-meta">各鼓敲擊次數</span></div>
+   <div class="chart-wrap"><canvas id="bars" height="250" role="img" aria-label="六種鼓的累計敲擊次數長條圖"></canvas></div>
+   <p class="hint">空氣鼓的敲擊次數。</p>
+  </section>
+ </div>
+
+ <section class="panel record-strip">
+  <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8m-8 4h5"/></svg><h2>穩定度記錄</h2></div><span class="section-meta">連線後自動記錄</span></div>
+  <div class="row"><span id="recStat" role="status">等待資料，準備開始記錄</span><button id="csvBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg>下載 CSV</button><button id="recClr" class="quiet-button">清除紀錄</button></div>
+  <p id="exportInfo" class="hint" role="status"></p>
+ </section>
+
+ <section class="panel">
+  <div class="panel-head"><div class="panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><h2>最近事件</h2></div><span class="section-meta">最多顯示 40 筆</span></div>
+  <div id="eventsEmpty" class="events-empty"><strong>靜候你的第一個節奏</strong>敲擊、擋下的誤觸、新曲子與挑戰成績都會顯示在這裡。</div>
+  <ul id="log" aria-label="最近事件"></ul>
+ </section>
+ <footer class="page-footer"><span>AirDrum Studio · 超聲波空氣鼓</span><span>AMB82-MINI ＋ HC-SR04 · 以動作創造聲音</span></footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const BROKER_WS = 'wss://broker.emqx.io:8084/mqtt';
+const BASE_RE = /^airdrum\/[0-9A-Fa-f]{6}$/;
+const synth = new DrumSynth(0.8);
+let client = null, base = null;
+const boards = new Map();   // 雲端上看到的板子：base → {online, ip}
+let series = [];                       // {t, cm}
+let hits = [], counts = DRUMS.map(() => 0), rejects = 0;
+let lastSensor = 0;
+const songs = new Map(), scores = new Map();   // 雲端曲庫（保留訊息）
+let playing = null;   // 手機正在播放的曲子 { id, timers }
+
+// ---------- 長時間記錄 ----------
+let rec = [], recStart = 0;
+const st = { valid: 0, total: 0, minRssi: null, maxRssi: null, wifiRe: 0, offline: 0, msgs: 0 };
+function resetRec() {
+  rec = []; recStart = 0;
+  Object.assign(st, { valid: 0, total: 0, minRssi: null, maxRssi: null, wifiRe: 0, offline: 0, msgs: 0 });
+}
+function recRow(kind, m) {
+  if (!recStart) recStart = Date.now();
+  rec.push({ time: new Date().toISOString(), kind, ...m });
+  if (rec.length > 200000) rec.shift();   // 約 27 小時的感測資料
+}
+function fmtDur(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+  return (h ? h + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+}
+function renderRec() {
+  if (!recStart) { $('recStat').textContent = '等待資料…'; return; }
+  const pct = st.total ? (st.valid / st.total * 100).toFixed(1) + '%' : '—';
+  const rssi = st.minRssi === null ? '—' : `${st.minRssi} ～ ${st.maxRssi} dBm`;
+  $('recStat').textContent = `已記錄 ${fmtDur(Date.now() - recStart)}｜感測訊息 ${st.msgs} 筆｜整體有效率 ${pct}（${st.valid}/${st.total}）｜WiFi 訊號 ${rssi}｜WiFi 重連 ${st.wifiRe} 次｜離線 ${st.offline} 次`;
+}
+$('csvBtn').onclick = () => {
+  if (!rec.length) { $('exportInfo').textContent = '還沒有可匯出的資料，請先連線並接收裝置訊息。'; return; }
+  $('exportInfo').textContent = `已匯出 ${rec.length} 筆紀錄。`;
+  const cols = ['time', 'kind', 'cm', 'valid', 'total', 'rssi', 'up', 'cam', 'wifiRe', 'web', 'online', 'ip', 'drum', 'name', 'vel', 'reason', 'song', 'score', 'acc', 'rank'];
+  const esc = v => v === undefined || v === null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const lines = [cols.join(',')].concat(rec.map(r => cols.map(c => esc(r[c])).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'airdrum_mqtt_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('recClr').onclick = () => { resetRec(); renderRec(); $('exportInfo').textContent = '已清除記錄；連線中的新訊息會繼續自動記錄。'; };
+
+// ---------- 雲端連線：一個連線同時負責「找板子」與「訂閱板子的主題」 ----------
+const params = new URLSearchParams(location.search);
+const wanted = params.get('topic') || (() => { try { return localStorage.getItem('airDrumTopic') || ''; } catch (e) { return ''; } })();
+$('topic').value = wanted;
+
+function setBase(t) {
+  t = String(t || '').trim().replace(/\/+$/, '');
+  if (!BASE_RE.test(t)) { $('conn').textContent = '⚠️ 主題格式應為 airdrum/XXXXXX（演奏工作台上看得到）'; return; }
+  if (t === base) return;
+  try { localStorage.setItem('airDrumTopic', t); } catch (e) {}
+  if (base && client) client.unsubscribe(base + '/#');
+  base = t;
+  $('topic').value = t;
+  series = []; hits = []; counts = DRUMS.map(() => 0); rejects = 0;
+  lastSensor = 0;
+  stopPlay();
+  songs.clear(); scores.clear();
+  ['tBoard', 'tCm', 'tValid', 'tRssi'].forEach(id => $(id).textContent = '—');
+  ['tHits', 'tBpm', 'tRej'].forEach(id => $(id).textContent = '0');
+  $('eventsEmpty').hidden = false;
+  $('exportInfo').textContent = '';
+  $('log').innerHTML = '';
+  resetRec();
+  renderSongs();
+  if (client && client.connected) client.subscribe(base + '/#');
+  renderConn();
+}
+
+function renderConn() {
+  if (!client) return;
+  if (!client.connected) { $('conn').textContent = '❌ 雲端斷線，重新連線中…'; return; }
+  $('conn').textContent = base ? `✅ 已連線 ${base}` : '☁️ 已連上雲端，正在尋找在線的板子…';
+}
+
+// 只有一塊板子在線（或是上次用過的那塊）就自動選它
+function autoPick() {
+  if (base) return;
+  const online = [...boards.entries()].filter(([, b]) => b.online).map(([k]) => k);
+  const pick = online.includes(wanted) ? wanted : (online.length === 1 ? online[0] : null);
+  if (pick) setBase(pick);
+  else if (online.length > 1) $('conn').textContent = `☁️ 找到 ${online.length} 塊板子：${online.join('、')}，請輸入要看的主題`;
+}
+
+if (!window.mqtt) {
+  $('conn').textContent = '⚠️ 無法載入 MQTT 函式庫，請確認網路';
+} else {
+  client = mqtt.connect(BROKER_WS, { clientId: 'airdrum-dash-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 5000 });
+  client.on('connect', () => {
+    client.subscribe('airdrum/+/status');
+    if (base) client.subscribe(base + '/#');
+    renderConn();
+  });
+  client.on('close', renderConn);
+  client.on('message', onMessage);
+}
+if (BASE_RE.test(wanted)) setBase(wanted);
+$('topicForm').onsubmit = event => { event.preventDefault(); setBase($('topic').value); };
+
+const N_DRUMS = DRUMS.length;
+const validSong = x => x && typeof x.id === 'string' && typeof x.name === 'string' && Array.isArray(x.notes) && x.notes.length <= 2000 &&
+  x.notes.every(n => Array.isArray(n) && Number.isFinite(n[0]) && Number.isInteger(n[1]) && n[1] >= 0 && n[1] < N_DRUMS);
+
+function onMessage(topic, payload) {
+  const parts = topic.split('/');
+  const tb = parts[0] + '/' + parts[1], kind = parts[2];
+  const text = payload.toString();
+  if (kind === 'status' && parts.length === 3 && BASE_RE.test(tb)) {
+    try { const m = JSON.parse(text); boards.set(tb, { online: !!m.online, ip: m.ip || null }); } catch (e) { return; }
+    autoPick();
+  }
+  if (tb !== base) return;
+
+  // 曲庫：保留訊息，空的 = 已刪除
+  if ((kind === 'songs' || kind === 'scores') && parts.length === 4) {
+    const id = parts[3];
+    if (kind === 'songs') {
+      if (!text) { songs.delete(id); scores.delete(id); }
+      else {
+        try {
+          const x = JSON.parse(text);
+          if (validSong(x) && x.id === id) {
+            const isNew = !songs.has(id) && Date.now() - x.created < 60000;
+            songs.set(id, x);
+            if (isNew) addLog('#ffd166', `🎵 新曲子「${x.name}」：${x.notes.length} 下`);
+          }
+        } catch (e) {}
+      }
+    } else {
+      if (!text) scores.delete(id);
+      else { try { const x = JSON.parse(text); if (Array.isArray(x.top)) scores.set(id, x.top.slice(0, 5)); } catch (e) {} }
+    }
+    renderSongs();
+    return;
+  }
+
+  let m;
+  try { m = JSON.parse(text); } catch (e) { return; }
+  const now = Date.now();
+  recRow(kind, m);
+  if (kind === 'status') {
+    if (!m.online) st.offline++;
+    setBoard(!!m.online);
+  } else if (kind === 'sensor') {
+    st.msgs++;
+    st.valid += m.valid || 0;
+    st.total += m.total || 0;
+    if (typeof m.rssi === 'number') {
+      st.minRssi = st.minRssi === null ? m.rssi : Math.min(st.minRssi, m.rssi);
+      st.maxRssi = st.maxRssi === null ? m.rssi : Math.max(st.maxRssi, m.rssi);
+    }
+    if (typeof m.wifiRe === 'number') st.wifiRe = m.wifiRe;
+    lastSensor = now;
+    setBoard(true);
+    series.push({ t: now, cm: m.cm });
+    $('tCm').innerHTML = m.cm >= 0 ? `${m.cm.toFixed(1)} <small>cm</small>` : '<small>無物體</small>';
+    $('tValid').innerHTML = m.total ? `${Math.round(m.valid / m.total * 100)} <small>%</small>` : '—';
+    $('tRssi').innerHTML = `${m.rssi} <small>dBm</small>`;
+  } else if (kind === 'hit') {
+    hits.push(now);
+    if (m.drum >= 0 && m.drum < DRUMS.length) counts[m.drum]++;
+    $('tHits').textContent = counts.reduce((a, b) => a + b, 0);
+    addLog(DRUMS[m.drum] ? DRUMS[m.drum].c : '#fff',
+      `🥁 ${m.name || '鼓'}　${m.cm} cm　力度 ${Math.round((m.vel || 0) * 100)}%${m.cam ? '　📷 鏡頭確認' : ''}`);
+  } else if (kind === 'reject') {
+    rejects++;
+    $('tRej').textContent = rejects;
+    addLog('#ff6b6b', `🚫 擋下誤觸　${m.cm} cm（鏡頭沒看到動作）`);
+  } else if (kind === 'score') {
+    addLog('#ffd166', `🎮 挑戰「${m.name}」${m.rank}　${m.score} 分　準確率 ${Math.round((m.acc || 0) * 100)}%　最大連擊 ${m.combo}`);
+  }
+}
+
+// ---------- 雲端曲庫：在手機播放 ----------
+
+function stopPlay() {
+  if (!playing) return;
+  playing.timers.forEach(clearTimeout);
+  playing = null;
+  renderSongs();
+}
+
+function playSong(id) {
+  const x = songs.get(id);
+  if (!x) return;
+  const again = playing && playing.id === id;
+  stopPlay();
+  if (again) return;   // 再按一次 = 停止
+  synth.init();
+  const timers = x.notes.map(([t, d, v]) => setTimeout(() => synth.play(d, v || 0.85), t + 300));
+  timers.push(setTimeout(() => { playing = null; renderSongs(); }, x.dur + 1500));
+  playing = { id, timers };
+  renderSongs();
+}
+
+function renderSongs() {
+  const ul = $('songList');
+  ul.innerHTML = '';
+  const list = [...songs.values()].sort((a, b) => b.created - a.created);
+  if (!list.length) {
+    const li = document.createElement('li');
+    li.className = 'song-empty';
+    li.textContent = base ? '還沒有曲子：在演奏工作台按「錄製」打一段節奏' : '連上板子後，曲子會出現在這裡';
+    ul.appendChild(li);
+    return;
+  }
+  list.forEach(x => {
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    info.className = 'song-info';
+    const name = document.createElement('strong');
+    name.textContent = x.name;
+    const meta = document.createElement('small');
+    meta.textContent = `${x.notes.length} 下 · ${fmtDur(x.dur || 0)} · ${new Date(x.created).toLocaleDateString()}`;
+    info.append(name, meta);
+    const top = scores.get(x.id) || [];
+    if (top.length) {
+      const ol = document.createElement('ol');
+      ol.className = 'lb';
+      top.slice(0, 3).forEach(r => {
+        const it = document.createElement('li');
+        it.textContent = `${r.rank}　${r.score} 分　準確率 ${Math.round((r.acc || 0) * 100)}%`;
+        ol.appendChild(it);
+      });
+      info.appendChild(ol);
+    }
+    const b = document.createElement('button');
+    const on = playing && playing.id === x.id;
+    b.textContent = on ? '⏹ 停止' : '▶ 播放';
+    b.className = on ? '' : 'primary';
+    b.setAttribute('aria-label', `${on ? '停止' : '播放'}：${x.name}`);
+    b.onclick = () => playSong(x.id);
+    const btns = document.createElement('div');
+    btns.className = 'song-btns';
+    btns.appendChild(b);
+    li.append(info, btns);
+    ul.appendChild(li);
+  });
+}
+
+function setBoard(on) {
+  $('tBoard').innerHTML = `<span class="dot" style="background:${on ? 'var(--ok)' : 'var(--bad)'}"></span>${on ? '在線' : '離線'}`;
+}
+
+function addLog(color, text) {
+  $('eventsEmpty').hidden = true;
+  const li = document.createElement('li');
+  const t = document.createElement('span');
+  t.className = 't';
+  t.textContent = new Date().toLocaleTimeString();
+  const s = document.createElement('span');
+  s.innerHTML = `<span class="dot" style="background:${color}"></span>`;
+  s.appendChild(document.createTextNode(text));
+  li.append(t, s);
+  $('log').prepend(li);
+  while ($('log').children.length > 40) $('log').lastChild.remove();
+}
+
+// ---------- 圖表 ----------
+function fit(cv) {
+  const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight || +cv.getAttribute('height');
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  return [cv.getContext('2d'), cv.width, cv.height, d];
+}
+
+function drawChart() {
+  const [g, W, H, d] = fit($('chart'));
+  g.clearRect(0, 0, W, H);
+  const now = Date.now(), span = 60000, maxCm = 60;
+  const padL = 36 * d, padR = 18 * d, padB = 26 * d, padT = 12 * d;
+  const X = t => padL + (W - padL - padR) * (1 - (now - t) / span);
+  const Y = cm => padT + (H - padT - padB) * (1 - Math.min(cm, maxCm) / maxCm);
+  g.font = `${12 * d}px system-ui, sans-serif`;
+  g.fillStyle = '#a0a9aa';
+  g.strokeStyle = '#30373a';
+  g.lineWidth = 1;
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  [0, 15, 30, 45, 60].forEach(v => {
+    g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(W - padR, Y(v)); g.stroke();
+    g.fillText(v + '', padL - 6 * d, Y(v));
+  });
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  [-60, -45, -30, -15, 0].forEach(s => g.fillText(s ? s + 's' : '現在', X(now + s * 1000), H - padB + 6 * d));
+
+  series = series.filter(p => now - p.t <= span);
+  $('chartEmpty').hidden = series.some(p => p.cm >= 0);
+  g.strokeStyle = '#d5f786';
+  g.lineWidth = 2 * d;
+  g.beginPath();
+  let pen = false;
+  series.forEach(p => {
+    if (p.cm < 0) { pen = false; return; }
+    const x = X(p.t), y = Y(p.cm);
+    if (pen) g.lineTo(x, y); else g.moveTo(x, y);
+    pen = true;
+  });
+  g.stroke();
+  // 敲擊時間點
+  hits.filter(t => now - t <= span).forEach(t => {
+    g.fillStyle = 'rgba(255,122,182,.9)';
+    g.fillRect(X(t) - 1 * d, padT, 2 * d, 8 * d);
+  });
+}
+
+function drawBars() {
+  const [g, W, H, d] = fit($('bars'));
+  g.clearRect(0, 0, W, H);
+  const max = Math.max(1, ...counts);
+  const rowH = H / DRUMS.length, labelW = 62 * d;
+  g.font = `${14 * d}px system-ui, "Microsoft JhengHei", sans-serif`;
+  g.textBaseline = 'middle';
+  DRUMS.forEach((dr, i) => {
+    const y = i * rowH + rowH / 2, w = (W - labelW - 40 * d) * counts[i] / max;
+    g.fillStyle = '#e8e9f0'; g.textAlign = 'left';
+    g.fillText(dr.n, 0, y);
+    g.fillStyle = '#252b2e';
+    g.fillRect(labelW, y - 5 * d, W - labelW - 40 * d, 10 * d);
+    g.fillStyle = dr.c;
+    if (counts[i]) g.fillRect(labelW, y - 5 * d, Math.max(2 * d, w), 10 * d);
+    g.fillStyle = '#a0a9aa';
+    g.fillText(counts[i], labelW + w + 6 * d, y);
+  });
+}
+
+setInterval(() => {
+  const now = Date.now();
+  hits = hits.filter(t => now - t <= 60000);
+  $('tBpm').textContent = hits.length;
+  if (lastSensor && now - lastSensor > 5000) setBoard(false);
+  renderRec();
+}, 1000);
+
+function redraw() { if (!document.hidden) { drawChart(); drawBars(); } }
+redraw();
+setInterval(redraw, 250);
+window.addEventListener('resize', redraw);
+document.addEventListener('visibilitychange', redraw);
+</script>
+</body>
+</html>

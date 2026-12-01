@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>AIoT 實作報告：超聲波空氣鼓</title>
+<style>
+@page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; color: #1d2327; font-size: 10.5pt; line-height: 1.65; margin: 0; }
+h1 { font-size: 22pt; margin: 0 0 6pt; letter-spacing: .02em; }
+h2 { font-size: 14pt; margin: 22pt 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid #1d2327; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 14pt 0 6pt; page-break-after: avoid; }
+p { margin: 0 0 8pt; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.5pt; page-break-inside: avoid; }
+th, td { border: 1px solid #c7cdd1; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+th { background: #eef1f3; font-weight: 700; }
+code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; }
+pre { font-family: Consolas, monospace; font-size: 8.5pt; line-height: 1.45; background: #f5f7f8; border: 1px solid #dde2e5; border-radius: 4pt; padding: 8pt 10pt; margin: 6pt 0 10pt; white-space: pre-wrap; page-break-inside: avoid; }
+ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+li { margin: 2pt 0; }
+.todo { background: #fff3b0; border: 1px dashed #d4a700; padding: 0 3pt; border-radius: 2pt; color: #6b5200; }
+.todo-box { background: #fffbe0; border: 1.5px dashed #d4a700; color: #6b5200; padding: 10pt; border-radius: 4pt; text-align: center; margin: 6pt 0 10pt; }
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; page-break-after: always; }
+.cover .course { font-size: 11pt; color: #5b666c; margin-bottom: 18pt; }
+.cover .sub { font-size: 13pt; color: #39444a; margin-bottom: 28pt; }
+.cover table { width: 75%; font-size: 10.5pt; }
+.cover th { width: 28%; }
+.note { font-size: 9pt; color: #5b666c; }
+.fig { text-align: center; margin: 8pt 0 12pt; page-break-inside: avoid; }
+.fig figcaption { font-size: 9pt; color: #5b666c; margin-top: 4pt; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+.ok { color: #1f7a3a; font-weight: 700; }
+.pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<!-- ===================== 封面 ===================== -->
+<section class="cover">
+ <div class="course">物聯網概論與應用｜AIoT 實作作業：感測器選型與 Ameba Pro Mini GPIO 介接</div>
+ <h1>超聲波空氣鼓</h1>
+ <div class="sub">HC-SR04 × AMB82-MINI（Ameba Pro Mini）× 鏡頭 AI × MQTT 雲端曲庫</div>
+ <table>
+  <tr><th>組別</th><td><span class="todo">【待填：組別】</span></td></tr>
+  <tr><th>組員</th><td><span class="todo">【待填：學號　姓名（每位組員一行）】</span></td></tr>
+  <tr><th>GitHub</th><td><span class="todo">【待填：https://github.com/…】</span></td></tr>
+  <tr><th>展示影片（YouTube）</th><td><span class="todo">【待填：https://youtu.be/…】</span></td></tr>
+  <tr><th>繳交日期</th><td><span class="todo">【待填】</span></td></tr>
+ </table>
+</section>
+
+<!-- ===================== 1 ===================== -->
+<h2>1. 專題簡介</h2>
+<p>本作品把一條看不見的超聲波感測線變成一組鼓：手往下「打」進感測線時，HC-SR04 量到手的距離，距離決定是哪一顆鼓（大鼓、小鼓、腳踏鈸、高音鼓、落地鼓、銅鈸），瀏覽器即時合成鼓聲。AMB82-MINI 同時用內建鏡頭把畫面串流到網頁，鏡頭負責兩件事：</p>
+<ul>
+ <li><b>防誤觸</b>：超聲波觸發時，鏡頭畫面也必須「有東西在動」才發聲，擋掉杯子、牆面反射等靜止物體造成的誤觸。</li>
+ <li><b>AI 畫面校正</b>：用 MediaPipe 手部辨識找出手掌在畫面中的位置，配合超聲波距離，把 6 顆鼓畫在鏡頭畫面上「手真正要打的位置」，使用者看著畫面就能打。</li>
+</ul>
+<p>板子透過 Wi-Fi 直接提供距離資料與影像，並以 MQTT 把感測資料、敲擊事件送上雲端；打過的節奏可以錄成曲子存在雲端，重放或當成節奏遊戲挑戰，手機也能看到曲庫、排行榜與即時統計。</p>
+
+<!-- ===================== 2 ===================== -->
+<h2>2. 感測器選型</h2>
+<h3>2.1 HC-SR04 超聲波測距模組</h3>
+<p><b>功能：</b>以超聲波量測與前方物體的距離，量程約 2–400 cm。</p>
+<p><b>量測原理（飛行時間法，Time of Flight）：</b>Trig 腳給一個 10 µs 的高電位脈衝後，模組發出 8 個 40 kHz 的超聲波脈衝，並把 Echo 腳拉高；收到反射回波時 Echo 拉低。Echo 高電位的寬度 <i>t</i> 就是聲波來回的時間：</p>
+<pre>距離 (cm) = t (µs) × 音速 (0.0343 cm/µs) ÷ 2        ← 來回所以除以 2</pre>
+<p>音速會隨溫度變化（約 331.3 + 0.606 × T m/s），程式採用 20 °C 的 343 m/s；在 25 °C 時實際音速約 346 m/s，造成約 0.9 % 的系統誤差（30 cm 時約 0.3 cm），對選鼓的影響遠小於每顆鼓 5 cm 左右的寬度。</p>
+
+<h3>2.2 選擇原因與比較</h3>
+<table>
+ <tr><th>候選</th><th>介面</th><th>優點</th><th>不選的原因</th></tr>
+ <tr><td><b>HC-SR04（採用）</b></td><td>Digital GPIO（Trig 輸出、Echo 輸入）</td><td>量程與演奏距離相符（5–45 cm）、反應快、只需兩支 GPIO、便宜易取得、原理直觀便於說明</td><td>—</td></tr>
+ <tr><td>VL53L0X（雷射 ToF）</td><td>I²C</td><td>精度高、波束窄</td><td>波束窄，手要對得很準；手掌顏色與角度會影響反射</td></tr>
+ <tr><td>紅外線測距（Sharp GP2Y0A21）</td><td>ADC</td><td>類比輸出簡單</td><td>輸出與距離非線性，需要查表校正；易受環境光影響</td></tr>
+ <tr><td>PIR 人體紅外線</td><td>Digital GPIO</td><td>偵測人體移動</td><td>只有「有／無」，無法知道位置，不能選鼓</td></tr>
+</table>
+<p><b>應用情境：</b>「空氣鼓」需要知道手<b>什麼時候</b>打下來與<b>打在哪裡</b>，距離感測器剛好同時提供這兩個資訊；超聲波的波束較寬（規格書標示量測角 15°），手不用對得非常準就能被偵測，比雷射 ToF 更適合揮動的手。</p>
+
+<!-- ===================== 3 ===================== -->
+<h2>3. 規格與硬體介面研究</h2>
+<h3>3.1 HC-SR04 規格（依模組規格書）</h3>
+<table>
+ <tr><th>項目</th><th>規格</th><th>本作品的對應</th></tr>
+ <tr><td>工作電壓</td><td>DC 5 V</td><td>改接 3.3 V（見 3.3 節）</td></tr>
+ <tr><td>工作電流</td><td>15 mA</td><td>由板子 3.3 V 腳供電</td></tr>
+ <tr><td>超聲波頻率</td><td>40 kHz</td><td>—</td></tr>
+ <tr><td>量測範圍</td><td>2 cm – 4 m</td><td>演奏範圍約 5–45 cm（3.3 V 供電下實測可穩定量測）</td></tr>
+ <tr><td>量測角度</td><td>15°</td><td>畫面校正與背景學習用來處理波束內的其他物體</td></tr>
+ <tr><td>觸發訊號</td><td>10 µs TTL 高電位脈衝</td><td><code>digitalWrite</code> + <code>delayMicroseconds(10)</code></td></tr>
+ <tr><td>回波訊號</td><td>TTL 高電位，寬度與距離成正比</td><td><code>pulseIn(ECHO, HIGH, 30000)</code>，逾時 30 ms 視為沒有回音</td></tr>
+ <tr><td>建議量測週期</td><td>60 ms 以上（避免收到上一次的回音）</td><td>每 70 ms 量一次（約 14 次／秒）</td></tr>
+ <tr><td>尺寸</td><td>45 × 20 × 15 mm</td><td>—</td></tr>
+</table>
+
+<h3>3.2 AMB82-MINI（Ameba Pro Mini）</h3>
+<ul>
+ <li>Realtek RTL8735B SoC，Arm Cortex-M33 架構，內建 NPU；雙頻 Wi-Fi 與 BLE。</li>
+ <li>板載 MIPI 鏡頭接頭（本作品使用 JXF37 鏡頭模組），鏡頭使用專用排線，不佔用 GPIO。</li>
+ <li><b>GPIO 為 3.3 V 邏輯</b>，不可直接輸入 5 V 訊號。</li>
+ <li>開發環境：Arduino IDE 2.x ＋ Realtek AmebaPro2 開發板套件 4.1.1（<code>WiFi</code>、<code>VideoStream</code>、<code>PubSubClient</code> 函式庫均內建於套件）。</li>
+</ul>
+
+<h3>3.3 電壓相容性分析</h3>
+<p>HC-SR04 規格為 5 V，若以 5 V 供電，Echo 輸出也是 5 V，直接接到 AMB82-MINI 的 3.3 V GPIO 可能損壞腳位。可行做法有兩種：</p>
+<table>
+ <tr><th>做法</th><th>說明</th><th>取捨</th></tr>
+ <tr><td>A. 5 V 供電 ＋ Echo 分壓</td><td>Echo 經 1 kΩ／2 kΩ 分壓：5 V × 2/(1+2) ≈ 3.3 V</td><td>量程完整；需額外電阻與麵包板</td></tr>
+ <tr><td><b>B. 3.3 V 供電（採用）</b></td><td>VCC 接 3.3 V，Echo 輸出高電位約 3.3 V，可直接接 GPIO；Trig 由 3.3 V GPIO 驅動也能被模組辨識</td><td>發射功率降低、量程縮短；但演奏只需 5–45 cm，實測可穩定量測</td></tr>
+</table>
+<p>採用 B 的理由：接線最少、沒有接錯分壓而燒毀 GPIO 的風險，且量程足夠。若之後需要更遠的量程，必須改用做法 A。<b>兩種做法都必須共地（GND 相接）。</b></p>
+
+<h3>3.4 接腳選擇與衝突檢查</h3>
+<p>查閱開發板套件的腳位定義（<code>variants/ameba_amb82-mini/variant.cpp</code>）確認所選腳位：</p>
+<table>
+ <tr><th>Arduino 腳位</th><th>晶片腳位</th><th>可用功能</th><th>本作品用途</th><th>衝突檢查</th></tr>
+ <tr><td>GPIO 2（AMB_D2）</td><td>PF_7</td><td>GPIO、中斷、PWM、SPI1_MOSI</td><td>Trig（數位輸出）</td><td class="ok">未使用 SPI1，無衝突</td></tr>
+ <tr><td>GPIO 1（AMB_D1）</td><td>PF_6</td><td>GPIO、中斷、PWM、SPI1_SCLK</td><td>Echo（數位輸入）</td><td class="ok">未使用 SPI1，無衝突</td></tr>
+</table>
+<p>避開的腳位：AMB_D25／D26（Serial Monitor 使用的 LOG UART）、AMB_D5／D6（LOG UART 替代腳）、AMB_D23／D24（板載 LED）、AMB_D29（板載按鈕）。鏡頭走 MIPI 排線，與 GPIO 無衝突。</p>
+
+<!-- ===================== 4 ===================== -->
+<h2>4. 硬體接線</h2>
+<div class="fig">
+<svg viewBox="0 0 640 280" width="100%" style="max-width:600px" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft JhengHei, sans-serif">
+ <!-- HC-SR04 -->
+ <rect x="20" y="70" width="190" height="130" rx="8" fill="#1f6fb2"/>
+ <circle cx="70" cy="125" r="32" fill="#cfd6db" stroke="#7d8a92" stroke-width="3"/>
+ <circle cx="160" cy="125" r="32" fill="#cfd6db" stroke="#7d8a92" stroke-width="3"/>
+ <text x="115" y="92" fill="#fff" font-size="13" text-anchor="middle" font-weight="700">HC-SR04</text>
+ <g font-size="11" fill="#fff" text-anchor="middle">
+  <text x="47" y="192">VCC</text><text x="92" y="192">Trig</text><text x="137" y="192">Echo</text><text x="182" y="192">GND</text>
+ </g>
+ <g fill="#d9b44a"><rect x="43" y="200" width="8" height="16"/><rect x="88" y="200" width="8" height="16"/><rect x="133" y="200" width="8" height="16"/><rect x="178" y="200" width="8" height="16"/></g>
+ <!-- AMB82 -->
+ <rect x="410" y="40" width="210" height="200" rx="8" fill="#2b3338"/>
+ <text x="515" y="68" fill="#fff" font-size="13" text-anchor="middle" font-weight="700">AMB82-MINI</text>
+ <rect x="470" y="85" width="90" height="60" rx="4" fill="#11171a" stroke="#556" />
+ <text x="515" y="120" fill="#9aa4ab" font-size="10" text-anchor="middle">JXF37 鏡頭（排線）</text>
+ <g font-size="11" fill="#fff">
+  <text x="430" y="168">3V3</text><text x="430" y="188">GPIO 2 (D2)</text><text x="430" y="208">GPIO 1 (D1)</text><text x="430" y="228">GND</text>
+ </g>
+ <g fill="#d9b44a"><rect x="410" y="162" width="12" height="8"/><rect x="410" y="182" width="12" height="8"/><rect x="410" y="202" width="12" height="8"/><rect x="410" y="222" width="12" height="8"/></g>
+ <!-- wires -->
+ <g fill="none" stroke-width="4" stroke-linecap="round">
+  <path d="M47 216 V250 H300 V166 H410" stroke="#d63c3c"/>
+  <path d="M92 216 V240 H310 V186 H410" stroke="#e0a000"/>
+  <path d="M137 216 V230 H320 V206 H410" stroke="#2e9e4f"/>
+  <path d="M182 216 V222 H330 V226 H410" stroke="#222"/>
+ </g>
+ <text x="20" y="40" font-size="11" fill="#5b666c">VCC→3V3（紅）　Trig←GPIO 2（黃）　Echo→GPIO 1（綠）　GND→GND（黑）</text>
+</svg>
+<figcaption>圖 1　HC-SR04 與 AMB82-MINI 接線示意圖</figcaption>
+</div>
+<table>
+ <tr><th>HC-SR04</th><th>AMB82-MINI</th><th>訊號方向</th><th>說明</th></tr>
+ <tr><td>VCC</td><td>3V3</td><td>電源</td><td>3.3 V 供電，使 Echo 輸出為 3.3 V</td></tr>
+ <tr><td>Trig</td><td>GPIO 2</td><td>板子 → 感測器（Digital Output）</td><td>10 µs 觸發脈衝</td></tr>
+ <tr><td>Echo</td><td>GPIO 1</td><td>感測器 → 板子（Digital Input）</td><td>高電位寬度 = 聲波來回時間</td></tr>
+ <tr><td>GND</td><td>GND</td><td>—</td><td>必須共地</td></tr>
+</table>
+<div class="todo-box">【待放：實體接線照片（感測器、板子、鏡頭的擺放位置）】</div>
+<p class="note">擺放方式：感測器放在鏡頭畫面左側、朝右發射，感測線與桌面平行；手從上方往下穿過感測線即為一次敲擊。</p>
+
+<!-- ===================== 5 ===================== -->
+<h2 class="pb">5. 程式設計</h2>
+<h3>5.1 系統架構</h3>
+<div class="fig">
+<svg viewBox="0 0 660 300" width="100%" style="max-width:640px" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft JhengHei, sans-serif" font-size="11">
+ <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#39444a"/></marker></defs>
+ <g stroke="#39444a" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+  <path d="M92 105 H140"/>
+  <path d="M308 80 H418"/>
+  <path d="M308 120 H418"/>
+  <path d="M230 168 V218"/>
+  <path d="M500 168 V200 H330" marker-start="url(#ar)"/>
+  <path d="M330 248 H458"/>
+ </g>
+ <rect x="10" y="80" width="82" height="50" rx="6" fill="#1f6fb2"/>
+ <text x="51" y="102" fill="#fff" text-anchor="middle" font-weight="700">HC-SR04</text>
+ <text x="51" y="119" fill="#dbe8f4" text-anchor="middle" font-size="10">超聲波</text>
+ <text x="116" y="98" text-anchor="middle" font-size="9.5" fill="#39444a">Trig/Echo</text>
+
+ <rect x="140" y="40" width="168" height="128" rx="8" fill="#2b3338"/>
+ <text x="224" y="62" fill="#fff" text-anchor="middle" font-weight="700">AMB82-MINI</text>
+ <g fill="#cfd6db" font-size="10"><text x="152" y="86">• 每 70 ms 量一次距離</text><text x="152" y="106">• 鏡頭 JPEG 1024×576</text><text x="152" y="126">• HTTP 伺服器</text><text x="152" y="146">• MQTT、Wi-Fi 自動重連</text></g>
+
+ <text x="363" y="72" text-anchor="middle" font-size="10" fill="#39444a">距離（SSE）</text>
+ <text x="363" y="112" text-anchor="middle" font-size="10" fill="#39444a">影像（MJPEG）</text>
+ <text x="363" y="140" text-anchor="middle" font-size="9.5" fill="#5b666c">Wi-Fi 直連</text>
+
+ <rect x="418" y="20" width="232" height="148" rx="8" fill="#eef1f3" stroke="#9aa4ab"/>
+ <text x="534" y="42" text-anchor="middle" font-weight="700">index.html 演奏工作台（電腦）</text>
+ <g font-size="10.5" fill="#1d2327"><text x="432" y="66">• AI 畫面校正（MediaPipe 手部）</text><text x="432" y="86">• 鏡頭動作確認（防誤觸、力度）</text><text x="432" y="106">• 觸發判斷與選鼓</text><text x="432" y="126">• 錄製／重放／節奏挑戰</text><text x="432" y="146">• Web Audio 鼓聲合成</text></g>
+
+ <text x="236" y="196" font-size="10" fill="#39444a">status（含 IP）、sensor</text>
+ <text x="512" y="192" font-size="10" fill="#39444a" text-anchor="end">hit／reject／score、songs／scores</text>
+
+ <rect x="150" y="220" width="180" height="56" rx="8" fill="#7c4dbe"/>
+ <text x="240" y="244" fill="#fff" text-anchor="middle" font-weight="700">MQTT Broker</text>
+ <text x="240" y="262" fill="#e8ddf7" text-anchor="middle" font-size="10">broker.emqx.io</text>
+
+ <text x="394" y="241" text-anchor="middle" font-size="10" fill="#39444a">MQTT over WebSocket</text>
+ <rect x="458" y="220" width="192" height="56" rx="8" fill="#eef1f3" stroke="#9aa4ab"/>
+ <text x="554" y="243" text-anchor="middle" font-weight="700">dashboard.html（手機）</text>
+ <text x="554" y="262" text-anchor="middle" font-size="10" fill="#39444a">雲端曲庫、排行榜、即時統計</text>
+</svg>
+<figcaption>圖 2　系統架構</figcaption>
+</div>
+
+<h3>5.2 程式檔案</h3>
+<table>
+ <tr><th>檔案</th><th>執行位置</th><th>內容</th></tr>
+ <tr><td><code>ultrasonic_basic/ultrasonic_basic.ino</code></td><td>AMB82-MINI</td><td>基本讀值：Serial Monitor 顯示距離與「太近／正常」狀態（作業基本要求）</td></tr>
+ <tr><td><code>air_drum/air_drum.ino</code></td><td>AMB82-MINI</td><td>完整韌體：距離量測、SSE 距離串流、MJPEG 影像、MQTT、Wi-Fi 重連、診斷資訊</td></tr>
+ <tr><td><code>index.html</code></td><td>電腦瀏覽器</td><td>演奏工作台：連線、觸發判斷、防誤觸、AI 畫面校正、錄製與挑戰、測試紀錄</td></tr>
+ <tr><td><code>dashboard.html</code></td><td>手機／任何瀏覽器</td><td>雲端曲庫與即時統計（只用 MQTT over WebSocket）</td></tr>
+ <tr><td><code>assets/drums.js</code>、<code>assets/studio.css</code></td><td>瀏覽器</td><td>兩個網頁共用的鼓聲合成與樣式</td></tr>
+</table>
+
+<h3>5.3 感測器讀取（韌體）</h3>
+<pre>float readCm() {
+  digitalWrite(TRIG_PIN, LOW);  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);   // 10 µs 觸發脈衝
+  digitalWrite(TRIG_PIN, LOW);
+  unsigned long d = pulseIn(ECHO_PIN, HIGH, 30000);     // Echo 高電位寬度，最多等 30 ms
+  if (d == 0) return -1;                                 // 逾時 = 沒有回音
+  return d * 0.0343 / 2.0;                               // 飛行時間 → 距離
+}</pre>
+<p>完整韌體每 70 ms 量一次，把距離同時輸出到 Serial 與網頁（SSE），每 2 秒輸出一行 <code>DIAG:有效次數,沒回音次數</code> 方便診斷，每 0.5 秒發布一次 MQTT 感測資料。為了讓量測、影像與網路同時運作，HTTP 伺服器使用非阻塞模式，影像以 4 KB 為單位分段送出，每段之間插入一次量測，避免傳影像時漏掉敲擊。</p>
+
+<h3>5.4 觸發判斷與防誤觸（網頁）</h3>
+<ol>
+ <li><b>範圍判斷</b>：距離在感測範圍內，且不是背景物（背景學習記下的固定距離 ±2.5 cm）。</li>
+ <li><b>連續確認</b>：連續兩次讀值相差 4 cm 內才算數，濾掉單次雜訊。</li>
+ <li><b>重新上膛</b>：觸發一次後，要離開感測範圍、或距離突然靠近 6 cm 以上（新的手伸進來）才能再觸發，停在線上的物體只會響一次。</li>
+ <li><b>鏡頭動作確認</b>：把鏡頭畫面縮成 80×45 灰階，和上一張相減，計算變化像素的比例；觸發前 0.7 秒內畫面必須有動作才發聲（鏡頭經 Wi-Fi 較慢，最多再等 0.25 秒），否則判定為反射或靜止物體並擋下。動作幅度同時換算成力度（音量 45 %–100 %）。</li>
+ <li><b>選鼓</b>：依距離換算是 6 顆鼓中的哪一顆，用 Web Audio 即時合成鼓聲（不需要音檔）。</li>
+</ol>
+
+<h3>5.5 AI 畫面校正</h3>
+<p>超聲波只知道「手離感測器幾 cm」，要把鼓畫在鏡頭畫面上，必須知道距離與畫面座標的對應。校正時使用者張開手掌，依畫面上的指示放在「大鼓」與「銅鈸」的位置各停 1 秒：</p>
+<ul>
+ <li>MediaPipe Hand Landmarker（在瀏覽器執行）分析板子傳來的影像，取手腕與四個指根的平均當手掌中心。</li>
+ <li>超聲波 0.7 秒內變化 ≤ 1.5 cm、手掌中心 0.7 秒內移動 ≤ 畫面 4 %，兩者都穩定並維持 1 秒才記錄一個點（距離 cm、畫面 x、y）。</li>
+ <li>兩點之間做線性對應，6 顆鼓平均排列在兩點連線上；感測範圍自動設為大鼓到銅鈸、兩端各多半顆鼓。</li>
+ <li>AI 找不到手時，可改用滑鼠點畫面上手掌的位置；畫出的位置有偏差時，可直接拖曳大鼓或銅鈸修正。</li>
+</ul>
+
+<h3>5.6 錄製、重放與節奏挑戰</h3>
+<p>錄製時記下每一下的 <code>[時間 ms, 鼓, 力度]</code>，時間採超聲波觸發的那一刻（不含等鏡頭確認的延遲）。曲子以 MQTT 保留訊息存在 <code>airdrum/&lt;id&gt;/songs/&lt;曲子&gt;</code>，任何裝置都能取得。挑戰模式中音符從上方落到畫面上的鼓，依時間誤差判定 PERFECT（≤ 80 ms）、GREAT（≤ 150 ms）、GOOD（≤ 230 ms）或 MISS，計算分數、連擊與 S–D 評等，前 5 名存入 <code>scores</code> 主題作為排行榜。</p>
+
+<!-- ===================== 6 ===================== -->
+<h2>6. 測試與結果分析</h2>
+<h3>6.1 測試設計</h3>
+<table>
+ <tr><th>編號</th><th>測試條件</th><th>方法</th><th>預期</th></tr>
+ <tr><td>A</td><td>距離準確度（10／20／30 cm）</td><td>書本放在捲尺量好的距離，以網頁「測試紀錄」各收集 10 秒原始讀值</td><td>平均誤差 &lt; 1 cm、標準差小，有效率接近 100 %</td></tr>
+ <tr><td>B</td><td>防誤觸：靜止杯子 30 秒</td><td>杯子放在感測線上，「鏡頭動作確認」關閉與開啟各 30 秒，記錄發聲次數與擋下次數</td><td>關閉時會誤觸；開啟後誤觸被擋下</td></tr>
+ <tr><td>C</td><td>手指 vs 手掌</td><td>畫面校正後，以手指、手掌各敲 10 下，記錄成功發聲與打對鼓的次數</td><td>兩者成功率接近，手指也能觸發</td></tr>
+</table>
+
+<h3>6.2 測試結果</h3>
+<table>
+ <tr><th>條件</th><th>筆數</th><th>有效率</th><th>平均 cm</th><th>標準差</th><th>平均誤差</th></tr>
+ <tr><td>A-10 cm</td><td colspan="5"><span class="todo">【待填：由測試紀錄 CSV 產生】</span></td></tr>
+ <tr><td>A-20 cm</td><td colspan="5"><span class="todo">【待填】</span></td></tr>
+ <tr><td>A-30 cm</td><td colspan="5"><span class="todo">【待填】</span></td></tr>
+</table>
+<table>
+ <tr><th>條件</th><th>發聲（誤觸）</th><th>擋下</th><th>說明</th></tr>
+ <tr><td>B-鏡頭確認關</td><td colspan="3"><span class="todo">【待填】</span></td></tr>
+ <tr><td>B-鏡頭確認開</td><td colspan="3"><span class="todo">【待填】</span></td></tr>
+</table>
+<table>
+ <tr><th>條件</th><th>敲擊次數</th><th>成功發聲</th><th>打對鼓</th></tr>
+ <tr><td>C-手指</td><td>10</td><td colspan="2"><span class="todo">【待填】</span></td></tr>
+ <tr><td>C-手掌</td><td>10</td><td colspan="2"><span class="todo">【待填】</span></td></tr>
+</table>
+
+<h3>6.3 系統效能（開發過程中實測）</h3>
+<table>
+ <tr><th>項目</th><th>結果</th><th>量測方式</th></tr>
+ <tr><td>量測頻率</td><td>每 2 秒 27–28 次有效讀值（約 14 次／秒），物體在 16–32 cm 時沒有回音次數為 0</td><td>韌體 <code>DIAG</code> 診斷輸出</td></tr>
+ <tr><td>Wi-Fi 距離串流</td><td>電腦以 Wi-Fi 直接收到距離與狀態，不需 USB</td><td><code>curl http://&lt;板子IP&gt;/events</code></td></tr>
+ <tr><td>鏡頭串流</td><td>5 秒收到約 4 MB 影像（約 0.8 MB/s）</td><td><code>curl http://&lt;板子IP&gt;/stream</code></td></tr>
+ <tr><td>雲端曲庫</td><td>電腦儲存曲子 → 手機收到 → 刪除後 broker 上清空</td><td>以測試主題在公開 broker 實測</td></tr>
+ <tr><td>韌體大小</td><td>4,788,224 bytes（佔 28 %）</td><td>arduino-cli 編譯結果</td></tr>
+</table>
+
+<h3>6.4 結果分析</h3>
+<p><span class="todo">【待填：依 6.2 的數據分析。可討論：(1) 平均誤差與音速溫度、感測器解析度的關係；(2) 距離越遠標準差是否變大、3.3 V 供電對量程的影響；(3) 鏡頭動作確認擋下誤觸的效果與代價（多約 0–250 ms 延遲）；(4) 手指與手掌的差異，以及反射面積對回波的影響】</span></p>
+
+<!-- ===================== 7 ===================== -->
+<h2>7. 加分項目</h2>
+<table>
+ <tr><th>加分項目</th><th>本作品的實作</th></tr>
+ <tr><td>+3　Wi-Fi 與 MQTT 上雲</td><td>板子以 PubSubClient 連 <code>broker.emqx.io</code>，每 0.5 秒發布 <code>airdrum/&lt;id&gt;/sensor</code>（距離、有效率、Wi-Fi 訊號、運作時間），開機發布含 IP 的 <code>status</code> 保留訊息並設定遺囑（離線自動通知）；網頁靠這個 IP 自動連線。</td></tr>
+ <tr><td>+3　Web Dashboard</td><td><code>dashboard.html</code>：即時距離折線圖、各鼓敲擊次數、每分鐘敲擊、鏡頭擋下的誤觸、Wi-Fi 訊號、事件紀錄、穩定度紀錄與 CSV 匯出，以及雲端曲庫與排行榜；只用 MQTT over WebSocket，手機可直接使用。</td></tr>
+ <tr><td>+4　AI 整合</td><td>MediaPipe Hand Landmarker 分析鏡頭畫面找出手掌位置，結合超聲波距離自動完成畫面校正，決定 6 顆鼓在畫面上的位置與感測範圍（AI 根據感測資料進行智慧判斷）。</td></tr>
+</table>
+<p class="note">MQTT 主題一覽：<code>status</code>、<code>sensor</code>（板子發布）；<code>hit</code>、<code>reject</code>、<code>score</code>、<code>songs/&lt;曲子&gt;</code>、<code>scores/&lt;曲子&gt;</code>（演奏工作台發布）。公開 broker 任何人都能讀寫，因此只傳送演奏資料，不傳送任何個人或帳號資訊。</p>
+
+<!-- ===================== 8 ===================== -->
+<h2>8. 開發過程中遇到的問題</h2>
+<table>
+ <tr><th>問題</th><th>原因</th><th>解法</th></tr>
+ <tr><td>一直讀不到距離</td><td><code>WiFiServer</code> 預設阻塞模式，<code>available()</code> 會一直等連線</td><td>在 <code>begin()</code> 前呼叫 <code>setNonBlockingMode()</code></td></tr>
+ <tr><td>3.3 V 下常常沒有回音</td><td>量測間隔約 30 ms，上一次的殘響還沒消失</td><td>間隔拉長到 70 ms（規格書建議 60 ms 以上）</td></tr>
+ <tr><td>Serial 被 <code>Accept connection failed</code> 洗版</td><td>非阻塞模式下 SDK 每次沒有新連線都會印一行</td><td>每 250 ms 才檢查一次新連線</td></tr>
+ <tr><td>開機卡住、沒有任何距離</td><td>Wi-Fi 沒開時 <code>setup()</code> 會一直重試</td><td>最多試 3 次，之後在 <code>loop()</code> 背景每 10 秒重連</td></tr>
+ <tr><td>網頁要接 USB 才找得到板子</td><td>原本靠 Serial 印出 IP</td><td>IP 放在 MQTT 保留訊息，網頁自動連線；距離改用 SSE 從 Wi-Fi 送</td></tr>
+ <tr><td>AI 確認「是不是手」誤擋、漏擋</td><td>周圍反射造成的誤觸 AI 擋不下來，手指、手側又常認不出手</td><td>改用鏡頭「有沒有動作」確認敲擊；AI 改做它穩定的事——手停住時找手掌位置（畫面校正）</td></tr>
+ <tr><td>鼓的位置和畫面對不起來</td><td>超聲波只有距離，鼓原本畫在抽象刻度上</td><td>AI 畫面校正把距離對應到畫面座標</td></tr>
+ <tr><td>手機頁以網址帶主題開啟時曲庫是空的</td><td>變數宣告前就被呼叫（JavaScript 暫時性死區）</td><td>調整宣告順序；由自動化測試抓到</td></tr>
+</table>
+
+<!-- ===================== 9 ===================== -->
+<h2 class="pb">9. AI 使用紀錄</h2>
+<h3>9.1 使用的工具</h3>
+<p>本作品使用 <b>Claude Code</b>（Anthropic 的 AI 程式開發助理，在 VS Code 中執行）協助開發。AI 可以讀寫專案檔案、執行編譯／燒錄指令並讀取板子的 Serial 輸出；所有需求、設計方向與實機測試由組員決定與執行。<span class="todo">【若組員另有使用 ChatGPT 等工具，請在此補充】</span></p>
+
+<h3>9.2 AI 協助的範圍</h3>
+<table>
+ <tr><th>項目</th><th>AI 的協助</th><th>組員的工作</th></tr>
+ <tr><td>選型與接線</td><td>整理 HC-SR04 規格、3.3 V／5 V 相容性分析、查開發板套件的腳位定義確認無衝突</td><td>選定感測器與應用情境、實際接線</td></tr>
+ <tr><td>韌體</td><td>撰寫 <code>ultrasonic_basic.ino</code>、<code>air_drum.ino</code>（量測、SSE、MJPEG、MQTT、重連）</td><td>燒錄、按 RESET、提供 Wi-Fi 環境、觀察板子行為</td></tr>
+ <tr><td>網頁</td><td>撰寫演奏工作台、雲端曲庫、鼓聲合成、防誤觸、AI 畫面校正、錄製與挑戰</td><td>實際演奏測試並回報問題、決定功能取捨</td></tr>
+ <tr><td>文件</td><td>撰寫 README、測試計畫、影片大綱與本報告初稿</td><td>填入測試數據、心得，校對內容</td></tr>
+</table>
+
+<h3>9.3 以實測推翻 AI 設計的紀錄</h3>
+<p>AI 產生的設計並非一次就可用，以下是組員實測後要求修改的主要項目：</p>
+<ol>
+ <li><b>連線方式</b>：初版需要 USB（COM 埠）才能連線，組員要求板子直接用 Wi-Fi 連 → 改為 SSE＋MQTT 自動找板子。</li>
+ <li><b>AI 判斷手</b>：初版用 AI 手部辨識確認敲擊，實測周圍反射擋不住、真的手反而被擋、手指難以辨識 → 改為鏡頭動作確認。</li>
+ <li><b>AI 手勢控制</b>：第二版改做手勢控制，實測完全沒用 → 刪除。</li>
+ <li><b>AI 自動鼓位（高斯混合模型）</b>：第三版讓 AI 從敲擊距離學鼓的數量與位置，組員指出鼓位與鏡頭畫面對不起來、也不該減少鼓數 → 改為以鏡頭畫面為基準的 AI 畫面校正，6 顆鼓全部畫在畫面上。</li>
+ <li><b>雲端功能</b>：手機遙控、遠端合奏被認為是硬加的功能 → 改為錄製、重放、節奏挑戰與雲端排行榜。</li>
+ <li><b>特雷門琴模式</b>：與主題無關 → 刪除。</li>
+</ol>
+
+<h3>9.4 如何驗證 AI 產生的程式碼</h3>
+<table>
+ <tr><th>驗證方式</th><th>內容</th></tr>
+ <tr><td>編譯</td><td>每次修改韌體都以 arduino-cli 編譯（AMB82-MINI、JXF37），確認沒有錯誤</td></tr>
+ <tr><td>實機燒錄與 Serial</td><td>燒錄到板子後讀取 Serial 輸出，確認距離、IP、<code>MQTT_OK:1</code>、<code>CAM:ok</code> 與 DIAG 診斷值；Wi-Fi 未開啟時的開機行為也由此發現並修正</td></tr>
+ <tr><td>網路端點</td><td>以 <code>curl</code> 直接連板子的 <code>/events</code> 與 <code>/stream</code>，確認 Wi-Fi 距離串流與影像串流可用</td></tr>
+ <tr><td>瀏覽器自動化測試</td><td>以 headless Chrome（DevTools Protocol）實際執行網頁，模擬校正、錄製、挑戰、重放、刪除流程並截圖檢查畫面，確認沒有 JavaScript 錯誤</td></tr>
+ <tr><td>雲端來回測試</td><td>用隨機測試主題在公開 broker 實測「電腦存曲子 → 手機收到 → 刪除」，抓到手機頁曲庫空白的 bug</td></tr>
+ <tr><td>實際演奏</td><td>組員親自演奏與測試（第 6 節），依結果要求修改，見 9.3</td></tr>
+ <tr><td>理解與說明</td><td>組員能說明量測原理、電壓相容性、接腳選擇、觸發與防誤觸流程及校正方法（本報告第 2–5 節）</td></tr>
+</table>
+
+<!-- ===================== 10 ===================== -->
+<h2>10. 心得</h2>
+<p><span class="todo">【待填：每位組員的心得。可以寫：從規格書確認電壓與接腳的過程、3.3 V 供電的取捨、實測發現 AI 辨識不如預期而改設計的經驗、使用 AI 工具開發的優缺點、這次學到的工程流程】</span></p>
+
+<h2>參考資料</h2>
+<ol class="note">
+ <li>HC-SR04 Ultrasonic Ranging Module 規格書（Elecfreaks 等廠商版本）。</li>
+ <li>Realtek Ameba Arduino（AmebaPro2）開發板套件 4.1.1，AMB82-MINI 腳位定義 <code>variants/ameba_amb82-mini/variant.cpp</code>。</li>
+ <li>Google MediaPipe Tasks Vision：Hand Landmarker。</li>
+ <li>MQTT.js 與 EMQX 公開 MQTT Broker（broker.emqx.io）。</li>
+ <li>本專案 README（安裝、燒錄與執行說明）：<span class="todo">【待填：GitHub 連結】</span></li>
+</ol>
+
+</body>
+</html>

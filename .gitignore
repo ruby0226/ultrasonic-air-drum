@@ -1,0 +1,7 @@
+# WiFi 帳密，不可上傳
+arduino_secrets.h
+
+# 編譯產物
+build/
+*.bin
+video/
