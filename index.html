@@ -307,9 +307,11 @@ function motionTick() {
 setInterval(motionTick, 40);
 
 // 最近 win 毫秒內，鏡頭是否看到超過門檻的動作
+// 至少 2 張畫面有動作才算：靜止畫面每隔幾秒會出現 1 張雜訊畫面（約 0.6% 像素變化），
+// 真的敲擊會連續好幾張都在動（5%～70%）。實測靜止場景的漏網誤觸從 5 次降到 0 次，手指、手掌的敲擊都不受影響
 function motionRecent(win) {
   const now = performance.now(), thr = motionThreshold();
-  return motion.hist.some(h => now - h.t <= win && h.ratio >= thr);
+  return motion.hist.filter(h => now - h.t <= win && h.ratio >= thr).length >= 2;
 }
 
 // 力度：最近 0.3 秒的動作幅度（整隻手用力揮 → 大聲；手指輕點 → 小聲）
